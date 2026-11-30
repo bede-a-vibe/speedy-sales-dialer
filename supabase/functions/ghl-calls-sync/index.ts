@@ -8,10 +8,15 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
  * dialer only ever saw Dialpad, so the End of Day report understated real dials
  * and talk time. This function closes that gap.
  *
- * GHL has no calls/reporting endpoint — `/calls`, `/phone-system/calls` and
- * `/reporting/calls` all 404. Call activity lives inside conversations:
- *   1. GET /conversations/search?lastMessageType=TYPE_CALL  -> call conversations
- *   2. GET /conversations/{id}/messages?type=TYPE_CALL      -> the call messages
+ * Source: GET /conversations/messages/export?channel=Call (cursor-paged,
+ * oldest first from `startDate`). It returns every call message in the
+ * location, whatever happened in the conversation afterwards.
+ *
+ * Until 30 Nov 2026 this read /conversations/search?lastMessageType=TYPE_CALL,
+ * which only returns conversations whose LATEST message is a call. Nearly
+ * every call is now followed by an automated SMS (reminders, nurture), so
+ * that path silently dropped ~75% of calls (10 of 42 on 27-30 Nov). It is
+ * kept only as a fallback if the export endpoint is refused.
  *
  * We store one raw row per call and aggregate at query time (see
  * public.get_rep_ghl_call_metrics). No pre-computed daily totals — a stored
@@ -40,6 +45,8 @@ const DEFAULT_LOOKBACK_DAYS = 2;
  *  cleanly, save the cursor we actually reached, and report has_more. */
 const TIME_BUDGET_MS = 100_000;
 
+const EXPORT_PAGE_SIZE = 500;
+const MAX_EXPORT_PAGES = 200;
 const CONVERSATION_PAGE_SIZE = 100;
 const MESSAGE_PAGE_SIZE = 100;
 const MAX_MESSAGE_PAGES = 20;
@@ -198,6 +205,48 @@ async function fetchCallMessages(
   return out;
 }
 
+/**
+ * Every call message in the location from `sinceMs`, oldest first.
+ * Returns the messages plus whether the time budget cut the walk short.
+ * Throws on the FIRST page failing so the caller can fall back; a later page
+ * failing is reported as an error and the walk stops at what it reached.
+ */
+async function exportCallMessages(
+  apiKey: string,
+  locationId: string,
+  sinceMs: number,
+  deadlineMs: number,
+  errors: string[],
+): Promise<{ messages: GhlCallMessage[]; truncated: boolean }> {
+  const out: GhlCallMessage[] = [];
+  let cursor = "";
+  for (let page = 0; page < MAX_EXPORT_PAGES; page++) {
+    if (Date.now() > deadlineMs) return { messages: out, truncated: true };
+    let data: Record<string, unknown>;
+    try {
+      data = await ghlFetch("/conversations/messages/export", apiKey, {
+        locationId,
+        channel: "Call",
+        sortBy: "createdAt",
+        sortOrder: "asc",
+        limit: String(EXPORT_PAGE_SIZE),
+        startDate: new Date(sinceMs).toISOString(),
+        ...(cursor ? { cursor } : {}),
+      });
+    } catch (e) {
+      if (page === 0) throw e;
+      errors.push(`export page ${page}: ${e instanceof Error ? e.message : String(e)}`);
+      return { messages: out, truncated: true };
+    }
+    const batch = (data.messages as GhlCallMessage[] | undefined) ?? [];
+    for (const msg of batch) if (msg.messageType === "TYPE_CALL") out.push(msg);
+    const next = typeof data.nextCursor === "string" ? data.nextCursor : "";
+    if (!next || batch.length === 0) return { messages: out, truncated: false };
+    cursor = next;
+  }
+  return { messages: out, truncated: true };
+}
+
 function toRow(msg: GhlCallMessage): GhlCallRow | null {
   const occurredMs = msg.dateAdded ? Date.parse(msg.dateAdded) : NaN;
   if (!Number.isFinite(occurredMs)) return null;
@@ -250,8 +299,8 @@ interface SyncParams {
 
 async function syncGhlCalls(supabase: SupaClient, params: SyncParams) {
   const startedAt = Date.now();
-  const apiKey = Deno.env.get("GHL_API_KEY");
-  const locationId = Deno.env.get("GHL_LOCATION_ID");
+  const apiKey: string = Deno.env.get("GHL_API_KEY") ?? "";
+  const locationId: string = Deno.env.get("GHL_LOCATION_ID") ?? "";
   if (!apiKey || !locationId) {
     throw new Error("GHL_API_KEY or GHL_LOCATION_ID is not configured");
   }
@@ -298,63 +347,104 @@ async function syncGhlCalls(supabase: SupaClient, params: SyncParams) {
   const rowsByAltId = new Map<string, GhlCallRow>();
   const unmappedCounts = new Map<string, number>();
 
-  while (true) {
-    if (Date.now() - startedAt > TIME_BUDGET_MS) {
-      hasMore = true;
-      break;
+  const collect = (msg: GhlCallMessage) => {
+    callsSeen++;
+    const row = toRow(msg);
+    if (!row) return;
+    rowsByAltId.set(row.alt_id, row);
+    if (row.ghl_user_id && !mappedGhlUserIds.has(row.ghl_user_id)) {
+      unmappedCounts.set(row.ghl_user_id, (unmappedCounts.get(row.ghl_user_id) ?? 0) + 1);
+    } else if (!row.ghl_user_id) {
+      unmappedCounts.set("(no userId)", (unmappedCounts.get("(no userId)") ?? 0) + 1);
     }
-    if (conversationsScanned >= maxConversations) {
-      hasMore = true;
-      break;
-    }
+  };
 
-    let page: GhlConversation[];
-    try {
-      page = await searchCallConversations(apiKey, locationId, cursorMs);
-    } catch (e) {
-      errors.push(e instanceof Error ? e.message : String(e));
-      hasMore = true;
-      break;
+  let source = "export";
+  let fallbackNote: string | null = null;
+  try {
+    const { messages, truncated } = await exportCallMessages(
+      apiKey,
+      locationId,
+      sinceMs,
+      startedAt + TIME_BUDGET_MS,
+      errors,
+    );
+    for (const msg of messages) collect(msg);
+    // Oldest first, so the newest call we hold is a safe cursor even when cut short.
+    for (const msg of messages) {
+      const at = msg.dateAdded ? Date.parse(msg.dateAdded) : NaN;
+      if (Number.isFinite(at) && at > cursorMs) cursorMs = at;
     }
-    if (page.length === 0) break;
+    hasMore = truncated;
+    if (!truncated && errors.length === 0) cursorMs = Math.max(cursorMs, startedAt);
+  } catch (e) {
+    // Export refused (scope / plan). Fall back to the old conversation walk,
+    // which misses calls followed by an SMS, and say so in last_error.
+    source = "conversations_fallback";
+    fallbackNote = `export unavailable, used conversation fallback: ${e instanceof Error ? e.message : String(e)}`;
+    console.warn(`[ghl-calls-sync] ${fallbackNote}`);
+    await legacyConversationWalk();
+  }
 
-    const messagesPerConversation = await mapLimit(page, CONVERSATION_CONCURRENCY, async (conv) => {
-      if (!conv.id) return [] as GhlCallMessage[];
-      try {
-        return await fetchCallMessages(apiKey, conv.id, sinceMs);
-      } catch (e) {
-        errors.push(`conversation ${conv.id}: ${e instanceof Error ? e.message : String(e)}`);
-        return [] as GhlCallMessage[];
+  async function legacyConversationWalk() {
+    while (true) {
+      if (Date.now() - startedAt > TIME_BUDGET_MS) {
+        hasMore = true;
+        break;
       }
-    });
+      if (conversationsScanned >= maxConversations) {
+        hasMore = true;
+        break;
+      }
 
-    for (const messages of messagesPerConversation) {
-      for (const msg of messages) {
-        callsSeen++;
-        const row = toRow(msg);
-        if (!row) continue;
-        rowsByAltId.set(row.alt_id, row);
-        if (row.ghl_user_id && !mappedGhlUserIds.has(row.ghl_user_id)) {
-          unmappedCounts.set(row.ghl_user_id, (unmappedCounts.get(row.ghl_user_id) ?? 0) + 1);
-        } else if (!row.ghl_user_id) {
-          unmappedCounts.set("(no userId)", (unmappedCounts.get("(no userId)") ?? 0) + 1);
+      let page: GhlConversation[];
+      try {
+        page = await searchCallConversations(apiKey, locationId, cursorMs);
+      } catch (e) {
+        errors.push(e instanceof Error ? e.message : String(e));
+        hasMore = true;
+        break;
+      }
+      if (page.length === 0) break;
+
+      const messagesPerConversation = await mapLimit(page, CONVERSATION_CONCURRENCY, async (conv) => {
+        if (!conv.id) return [] as GhlCallMessage[];
+        try {
+          return await fetchCallMessages(apiKey, conv.id, sinceMs);
+        } catch (e) {
+          errors.push(`conversation ${conv.id}: ${e instanceof Error ? e.message : String(e)}`);
+          return [] as GhlCallMessage[];
+        }
+      });
+
+      for (const messages of messagesPerConversation) {
+        for (const msg of messages) {
+          callsSeen++;
+          const row = toRow(msg);
+          if (!row) continue;
+          rowsByAltId.set(row.alt_id, row);
+          if (row.ghl_user_id && !mappedGhlUserIds.has(row.ghl_user_id)) {
+            unmappedCounts.set(row.ghl_user_id, (unmappedCounts.get(row.ghl_user_id) ?? 0) + 1);
+          } else if (!row.ghl_user_id) {
+            unmappedCounts.set("(no userId)", (unmappedCounts.get("(no userId)") ?? 0) + 1);
+          }
         }
       }
+
+      conversationsScanned += page.length;
+
+      // Advance the cursor to the newest conversation on this page. If the page
+      // gave us nothing usable to advance to, stop rather than loop forever.
+      let maxDate = cursorMs;
+      for (const conv of page) {
+        const d = Number(conv.lastMessageDate ?? 0);
+        if (Number.isFinite(d) && d > maxDate) maxDate = d;
+      }
+      if (maxDate <= cursorMs) break;
+      cursorMs = maxDate;
+
+      if (page.length < CONVERSATION_PAGE_SIZE) break;
     }
-
-    conversationsScanned += page.length;
-
-    // Advance the cursor to the newest conversation on this page. If the page
-    // gave us nothing usable to advance to, stop rather than loop forever.
-    let maxDate = cursorMs;
-    for (const conv of page) {
-      const d = Number(conv.lastMessageDate ?? 0);
-      if (Number.isFinite(d) && d > maxDate) maxDate = d;
-    }
-    if (maxDate <= cursorMs) break;
-    cursorMs = maxDate;
-
-    if (page.length < CONVERSATION_PAGE_SIZE) break;
   }
 
   // Upsert on alt_id — re-running the sync is always safe.
@@ -394,7 +484,7 @@ async function syncGhlCalls(supabase: SupaClient, params: SyncParams) {
       last_pulled: rows.length,
       last_stored: stored,
       last_unmapped: unmapped,
-      last_error: errors.length ? errors.slice(0, 5).join(" | ") : null,
+      last_error: [fallbackNote, ...errors.slice(0, 5)].filter(Boolean).join(" | ") || null,
       updated_at: new Date().toISOString(),
     },
     { onConflict: "key" },
@@ -402,6 +492,8 @@ async function syncGhlCalls(supabase: SupaClient, params: SyncParams) {
 
   const summary = {
     ok: errors.length === 0,
+    source,
+    fallback_note: fallbackNote,
     since: new Date(sinceMs).toISOString(),
     cursor: new Date(cursorToStore).toISOString(),
     conversations_scanned: conversationsScanned,
