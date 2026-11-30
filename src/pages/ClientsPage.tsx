@@ -104,7 +104,13 @@ function ClientDealsList({ client, onEdit, onAdd }: { client: ClientRollupRow; o
           {client.salesCycleDays != null ? (
             <span className="font-semibold text-primary">{client.salesCycleDays}-day cycle</span>
           ) : (
-            <span className="italic text-muted-foreground">{client.signDate ? "no booking date on file" : "add a deal to complete the cycle"}</span>
+            <span className="italic text-muted-foreground">
+              {!client.signDate
+                ? "add a deal to complete the cycle"
+                : client.firstBookingDate
+                  ? "booking logged after the sign date"
+                  : "no booked meeting on file"}
+            </span>
           )}
         </div>
       )}
@@ -245,7 +251,7 @@ export default function ClientsPage() {
           <KpiTile label="Total MRR" value={formatCurrency(rollup.totals.totalMrr)} sub="/mo ex-GST" icon={DollarSign} />
           <KpiTile label="Revenue to date" value={formatCurrency(rollup.totals.totalRevenueToDate)} sub="realised, ex-GST" icon={TrendingUp} />
           <KpiTile label="Avg MRR / client" value={formatCurrency(avgMrr)} sub="active clients only" icon={Layers} />
-          <KpiTile label="Avg sales cycle" value={rollup.totals.avgSalesCycleDays != null ? `${rollup.totals.avgSalesCycleDays}d` : "—"} sub="booking → sign" icon={Timer} />
+          <KpiTile label="Avg sales cycle" value={rollup.totals.avgSalesCycleDays != null ? `${rollup.totals.avgSalesCycleDays}d` : "—"} sub="setter booked → signed" icon={Timer} />
           <KpiTile label="Lost MRR" value={formatCurrency(rollup.totals.churnedMrr)} sub="/mo churned" icon={TrendingDown} />
         </div>
 

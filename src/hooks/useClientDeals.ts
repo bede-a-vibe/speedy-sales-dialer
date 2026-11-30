@@ -11,6 +11,7 @@ import {
   STREAM_ORDER,
   type ClientStream,
 } from "@/lib/clientRevenue";
+import { averageDays, cycleDays, earliestByKey } from "@/lib/salesCycle";
 
 export type ClientDeal = Tables<"client_deals"> & {
   contact?: {
@@ -126,11 +127,11 @@ export interface ClientRollupRow {
   deals: ClientDeal[];
   /** False = a won client with no deal recorded yet (needs deal $ entered). */
   dealRecorded: boolean;
-  /** First appointment booked (meeting_booked_date) — start of the sales cycle. */
+  /** When the setter booked the first meeting (earliest booked pipeline item's created_at). */
   firstBookingDate: string | null;
   /** Sign/payment date = earliest deal start_date. */
   signDate: string | null;
-  /** Days from first booking to sign/pay; null unless both dates exist. */
+  /** Melbourne days from first booking to sign; null if a date is missing or the booking was logged after the sign. */
   salesCycleDays: number | null;
   /** True = deposit paid / onboarding (a deal exists but no active recurring MRR). */
   isOnboarding: boolean;
@@ -150,12 +151,31 @@ export interface AgencyTotals {
   avgSalesCycleDays: number | null;
 }
 
-function daysBetween(fromIso: string | null, toIso: string | null): number | null {
-  if (!fromIso || !toIso) return null;
-  const from = new Date(fromIso).getTime();
-  const to = new Date(toIso).getTime();
-  if (isNaN(from) || isNaN(to)) return null;
-  return Math.max(0, Math.round((to - from) / 86_400_000));
+/**
+ * When each client's first meeting was booked: the earliest booked pipeline
+ * item's created_at. contacts.meeting_booked_date is the meeting time and is
+ * overwritten on every rebook, so it is not the booking date.
+ */
+export function useFirstBookingDates(contactIds: string[]) {
+  const ids = [...new Set(contactIds)].sort();
+  return useQuery({
+    queryKey: ["client-first-bookings", ids],
+    enabled: ids.length > 0,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const rows: { contact_id: string; created_at: string }[] = [];
+      for (let i = 0; i < ids.length; i += 100) {
+        const { data, error } = await supabase
+          .from("pipeline_items")
+          .select("contact_id, created_at")
+          .eq("pipeline_type", "booked")
+          .in("contact_id", ids.slice(i, i + 100));
+        if (error) throw error;
+        rows.push(...(data ?? []));
+      }
+      return earliestByKey(rows, (r) => r.contact_id, (r) => r.created_at);
+    },
+  });
 }
 
 /** Won contacts (clients that were closed) — used to surface clients even before a deal $ is entered. */
@@ -180,10 +200,16 @@ export function useWonClientContacts() {
 export function useClientRollup() {
   const query = useClientDeals();
   const wonQuery = useWonClientContacts();
+  const clientIds = [
+    ...(query.data ?? []).map((d) => d.contact_id),
+    ...(wonQuery.data ?? []).map((c) => c.id),
+  ];
+  const bookingsQuery = useFirstBookingDates(clientIds);
   const now = new Date();
 
   const rollup = useMemo(() => {
     const deals = query.data ?? [];
+    const bookedAt = bookingsQuery.data ?? new Map<string, string>();
     const byContact = new Map<string, ClientDeal[]>();
     for (const d of deals) {
       const arr = byContact.get(d.contact_id) ?? [];
@@ -243,9 +269,9 @@ export function useClientRollup() {
         status,
         deals: ds.slice().sort((a, b) => (a.start_date < b.start_date ? -1 : 1)),
         dealRecorded: true,
-        firstBookingDate: contact?.meeting_booked_date ?? null,
+        firstBookingDate: bookedAt.get(contactId) ?? null,
         signDate: minStart,
-        salesCycleDays: daysBetween(contact?.meeting_booked_date ?? null, minStart),
+        salesCycleDays: cycleDays(bookedAt.get(contactId), minStart),
         // Deposit paid / onboarding = only one-off deals (a deposit), never a
         // recurring engagement. NOT a client whose recurring deal churned/paused.
         isOnboarding: status !== "churned" && ds.every((d) => d.billing_period === "one_off"),
@@ -272,7 +298,7 @@ export function useClientRollup() {
         status: "active",
         deals: [],
         dealRecorded: false,
-        firstBookingDate: wc.meeting_booked_date ?? null,
+        firstBookingDate: bookedAt.get(wc.id) ?? null,
         signDate: null,
         salesCycleDays: null,
         isOnboarding: false,
@@ -288,10 +314,7 @@ export function useClientRollup() {
       return b.mrr - a.mrr;
     });
 
-    const cycleDays = clients.map((c) => c.salesCycleDays).filter((d): d is number => d != null);
-    const avgSalesCycleDays = cycleDays.length > 0
-      ? Math.round(cycleDays.reduce((s, d) => s + d, 0) / cycleDays.length)
-      : null;
+    const avgSalesCycleDays = averageDays(clients.map((c) => c.salesCycleDays));
 
     const totals: AgencyTotals = {
       activeClients,
@@ -304,7 +327,7 @@ export function useClientRollup() {
     };
 
     return { clients, totals };
-  }, [query.data, wonQuery.data, now]);
+  }, [query.data, wonQuery.data, bookingsQuery.data, now]);
 
   return { ...query, clients: rollup.clients, totals: rollup.totals };
 }
