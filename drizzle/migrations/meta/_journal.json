@@ -190,6 +190,13 @@
       "when": 1794396028905,
       "tag": "0026_lock_pipeline_dupe_backup",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796012659696,
+      "tag": "0027_security_fix_backups_coverage_team_reads",
+      "breakpoints": true
     }
   ]
 }
