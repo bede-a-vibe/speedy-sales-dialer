@@ -830,6 +830,14 @@ export function FunnelTracker({ dateFrom, dateTo, callLogs, bookings, reschedule
     });
   }, [months, columns, daily, funnel]);
 
+  // The whole range in one row, shown above the months. Summed from the days,
+  // so rates are worked out on the period's counts and unique leads are counted once.
+  const periodTotal = useMemo(() => {
+    const total = columns.map((c) => c.value(sumTrackerStats(days.map((d) => daily.get(d)!)), { funnel, isMonth: true }));
+    return { total, pairWinners: pairWinnersOf(columns, total) };
+  }, [columns, days, daily, funnel]);
+  const periodLabel = "Period total";
+
   // Collapse state per month, remembered in this browser. Months nobody has
   // toggled follow the default: only the current month (or a lone month) open.
   const [openState, setOpenState] = useState<Record<string, boolean>>(readOpenState);
@@ -860,6 +868,7 @@ export function FunnelTracker({ dateFrom, dateTo, callLogs, bookings, reschedule
     const esc = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
     const lines: string[] = [];
     lines.push(["Row", ...columns.map((c) => `${c.section}: ${c.label}`)].map(esc).join(","));
+    lines.push([periodLabel, ...columns.map((c, i) => csvValue(periodTotal.total[i], c.fmt))].map(esc).join(","));
     // Every row, collapsed months included.
     for (const block of rows) {
       lines.push([`${fmtMonthLabel(block.month)} total`, ...columns.map((c, i) => csvValue(block.total[i], c.fmt))].map(esc).join(","));
@@ -906,7 +915,7 @@ export function FunnelTracker({ dateFrom, dateTo, callLogs, bookings, reschedule
   return (
     <ReportSection
       title="Funnel flowthrough tracker"
-      description={`A month total and a target row for each month, oldest first; click a month to show or hide its days${selectedRepLabel ? `. ${selectedRepLabel}: dials, hours and sets as setter, the calendar as closer, new clients and pay as the credited setter` : ""}. Sets count by the day booked, the calendar by the meeting day, new clients by the day the first deal starts.`}
+      description={`A total for the whole period at the top, then a month total and a target row for each month, oldest first; click a month to show or hide its days${selectedRepLabel ? `. ${selectedRepLabel}: dials, hours and sets as setter, the calendar as closer, new clients and pay as the credited setter` : ""}. Sets count by the day booked, the calendar by the meeting day, new clients by the day the first deal starts.`}
       className="overflow-hidden"
     >
       <div className="mb-3 flex flex-wrap items-center gap-3">
@@ -987,6 +996,29 @@ export function FunnelTracker({ dateFrom, dateTo, callLogs, bookings, reschedule
             </tr>
           </thead>
           <tbody>
+            {rows.length > 0 ? (
+              <tr data-period-total className="bg-primary/20">
+                <td className="sticky left-0 z-10 border-b-2 border-r border-border bg-solid-primary-20 px-2 py-1.5 font-bold whitespace-nowrap">
+                  {periodLabel}
+                </td>
+                {columns.map((c, i) => {
+                  const v = periodTotal.total[i];
+                  return (
+                    <td
+                      key={c.key}
+                      className={cn(
+                        "border-b-2 border-border px-1.5 py-1.5 text-center font-mono font-bold tabular-nums",
+                        sectionStart.has(c.key) && "border-l",
+                        periodTotal.pairWinners.has(c.key) && "text-emerald-700 dark:text-emerald-300",
+                        c.fmt === "check" && v === false && "text-red-600 dark:text-red-400",
+                      )}
+                    >
+                      {c.fmt === "check" ? <CheckCell v={v} /> : formatValue(v, c.fmt)}
+                    </td>
+                  );
+                })}
+              </tr>
+            ) : null}
             {rows.map((block) => (
               <TrackerMonth
                 key={block.month}
