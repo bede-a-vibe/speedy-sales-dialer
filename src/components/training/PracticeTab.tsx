@@ -139,7 +139,7 @@ export function PracticeTab({ onRoleplay }: { onRoleplay: (scenario: string) => 
                       <h3 className="font-medium text-foreground">Disqualified (DQ) — what it actually means</h3>
                       <p className="mt-1 text-sm text-muted-foreground">
                         Every business we cold-call could theoretically use digital marketing. There are only
-                        <span className="font-medium text-foreground"> two </span>
+                        <span className="font-medium text-foreground"> four </span>
                         legitimate reasons to mark a lead Disqualified. Everything else is
                         <span className="font-medium text-foreground"> Not Interested </span>
                         (they can be re-approached later) or
@@ -158,7 +158,7 @@ export function PracticeTab({ onRoleplay }: { onRoleplay: (scenario: string) => 
                     ))}
                   </div>
                   <p className="mt-3 text-[11px] text-muted-foreground">
-                    Wrong industry, out of area, bad fit, duplicates → these are
+                    Out of area, bad fit, duplicates → these are
                     <span className="font-medium text-foreground"> not </span>
                     DQ reasons. Use Not Interested or leave a note.
                   </p>
