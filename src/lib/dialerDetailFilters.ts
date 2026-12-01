@@ -161,7 +161,7 @@ const FILTER_META: Record<string, { kind: DetailFieldKind; label?: string; optio
   brand: { kind: "text", options: ["Odin Digital", "Veritas Digital"] },
   segment: { kind: "text", options: ["SMB", "Mid-Market", "Enterprise"] },
   booking_tier: { kind: "text", options: ["T0", "T1", "T2", "Not Applicable - Non-Ads"] },
-  disqualified_reason: { kind: "text", options: ["not_looking_to_grow", "financially_not_qualified"] },
+  disqualified_reason: { kind: "text", options: ["not_looking_to_grow", "financially_not_qualified", "wrong_industry", "retiring_or_closed"] },
   dnc_reason: { kind: "text", options: ["requested_removal", "wrong_number_repeat", "abusive_or_hostile", "other"] },
   phone_type: { kind: "text", options: ["mobile", "landline", "business_line", "unknown"] },
   phone_number_quality: { kind: "text", options: ["confirmed", "unconfirmed", "suspect"] },

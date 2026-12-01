@@ -350,7 +350,7 @@ export const OUTCOME_CONFIG: Record<
     bgClass: "bg-[hsl(var(--outcome-not-interested))]",
     icon: "UserX",
     shortcut: "7",
-    description: "Use when the business can't afford us (no budget), explicitly said they don't want to grow, or isn't the industry this list targets. Every other rejection is Not Interested.",
+    description: "Use when the business can't afford us (no budget), explicitly said they don't want to grow, or isn't the industry this list targets, or is retiring / no longer in business. Every other rejection is Not Interested.",
   },
   gatekeeper: {
     label: "Gatekeeper",
@@ -379,6 +379,11 @@ export const DQ_REASONS = [
     value: "wrong_industry" as const,
     label: "Wrong industry / not a trade",
     description: "The lead isn't the business type this list targets (e.g. a furniture shop in the electricians queue). Removes it from dialing and tags the data for cleanup.",
+  },
+  {
+    value: "retiring_or_closed" as const,
+    label: "Retiring / no longer in business",
+    description: "The owner is retiring or winding down, or the business has closed, been sold or stopped trading. There is no business left to grow.",
   },
 ];
 
