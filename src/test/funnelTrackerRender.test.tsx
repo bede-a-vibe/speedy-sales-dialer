@@ -79,6 +79,10 @@ describe("FunnelTracker", () => {
     // Month row: 1 new client, $4,000 cash; dials 1 vs target 1000 shows red.
     const totalRow = screen.getByText("Nov 2026 total").closest("tr")!;
     expect(within(totalRow).getAllByText("$4,000").length).toBeGreaterThan(0);
+    // Period total sits first in the body and carries the same cash for a one-month range.
+    const periodRow = screen.getByText("Period total").closest("tr")!;
+    expect(periodRow.parentElement!.firstElementChild).toBe(periodRow);
+    expect(within(periodRow).getAllByText("$4,000").length).toBeGreaterThan(0);
 
     fireEvent.click(screen.getByRole("button", { name: "Ads" }));
     expect(screen.queryByRole("columnheader", { name: "Dials" })).toBeNull();
