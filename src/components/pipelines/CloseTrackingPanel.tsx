@@ -17,6 +17,8 @@ import {
   type AppointmentOutcomeValue,
 } from "@/lib/appointments";
 import type { SalesRepOption } from "@/hooks/usePipelineItems";
+import { useCanViewAdmin } from "@/hooks/useUserRole";
+import { VerbalSignedPaidCard } from "@/components/pipelines/VerbalSignedPaidCard";
 
 type Row = {
   id: string;
@@ -83,6 +85,7 @@ export function CloseTrackingPanel({ reps }: { reps: SalesRepOption[] }) {
   const [closer, setCloser] = useState("all");
   const [setter, setSetter] = useState("all");
   const [source, setSource] = useState("all");
+  const canViewAdmin = useCanViewAdmin();
 
   const { data: rows = [], isLoading } = useQuery({
     queryKey: ["close-tracking", days],
@@ -198,6 +201,8 @@ export function CloseTrackingPanel({ reps }: { reps: SalesRepOption[] }) {
             <Tile label="Revenue won" value={money(revenue)} sub="Setup + 12 months retainer" />
             <Tile label="Recorded" value={`${withRecording}/${showed.length}`} sub="Shows with a Fathom or call link" />
           </div>
+
+          {canViewAdmin ? <VerbalSignedPaidCard periodDays={Number(days)} closer={closer} setter={setter} source={source} /> : null}
 
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             <ReasonBars title="Why they didn't close" reasons={NO_CLOSE_REASONS} rows={noClose} />

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchProductiveHoursByDay } from "@/lib/dialpadHours";
-import type { CompPlanRow, SetterFirstDeal, TrackerFunnel, TrackerInputRow } from "@/lib/funnelTracker";
+import type { CompPlanRow, DealStageRow, SetterFirstDeal, TrackerFunnel, TrackerInputRow } from "@/lib/funnelTracker";
 
 /** Daily inputs (rostered hours per setter, ad spend / clicks / leads) for a day range. */
 export function useTrackerDailyInputs(from?: string, to?: string) {
@@ -247,6 +247,28 @@ export function useRecordDealPayment() {
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["setter-first-deals"] });
+    },
+  });
+}
+
+/**
+ * Verbal, signed and first-paid days per booked meeting, from the
+ * v_verbal_signed_paid view. Admin and coach only: the payment ledger is hidden
+ * from reps, and the view-only tracker link does not carry it.
+ */
+export function useDealStages(enabled = true) {
+  return useQuery({
+    queryKey: ["deal-stages"],
+    enabled,
+    staleTime: 60_000,
+    queryFn: async (): Promise<DealStageRow[]> => {
+      // The view is newer than the generated types, so it is read untyped.
+      const { data, error } = await supabase
+        .from("v_verbal_signed_paid" as never)
+        .select("pipeline_item_id, verbal_date, signed_date, paid_date, days_verbal_to_signed, days_signed_to_paid")
+        .limit(5000);
+      if (error) throw error;
+      return (data ?? []) as unknown as DealStageRow[];
     },
   });
 }

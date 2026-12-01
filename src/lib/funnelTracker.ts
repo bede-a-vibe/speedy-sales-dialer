@@ -229,6 +229,19 @@ export interface TrackerStats {
   newClientsT2: number;
   cashT1: number;
   cashT2: number;
+  // Verbal to signed to paid (from v_verbal_signed_paid)
+  /** Verbal yeses given that day. */
+  verbalYes: number;
+  /** Of that day's verbal yeses, how many have since signed. */
+  verbalSigned: number;
+  /** Days from verbal to signed, summed over verbalSigned (for the average). */
+  verbalToSignedDays: number;
+  /** Deals signed that day, including ones closed on the call with no verbal step. */
+  signedDeals: number;
+  /** Of that day's signed deals, how many have a first payment recorded. */
+  signedPaid: number;
+  /** Days from signed to first payment, summed over signedPaid (for the average). */
+  signedToPaidDays: number;
   // P&L
   setterBase: number;
   commission: number;
@@ -243,6 +256,7 @@ export function emptyTrackerStats(): TrackerStats {
     endedClosed: 0, endedVerbal: 0, endedNotQualified: 0, endedUnlogged: 0, didntClose: 0, stillInPlay: 0, whyPrice: 0, whyThink: 0, whyTiming: 0, whyAgency: 0, whyFear: 0, whyOther: 0, whyBlank: 0,
     newClients: 0, cash: 0,
     bookingsOnCalT1: 0, bookingsOnCalT2: 0, liveT1: 0, liveT2: 0, newClientsT1: 0, newClientsT2: 0, cashT1: 0, cashT2: 0,
+    verbalYes: 0, verbalSigned: 0, verbalToSignedDays: 0, signedDeals: 0, signedPaid: 0, signedToPaidDays: 0,
     setterBase: 0, commission: 0,
   };
 }
@@ -255,6 +269,7 @@ const SUMMED: (keyof TrackerStats)[] = [
   "endedClosed", "endedVerbal", "endedNotQualified", "endedUnlogged", "didntClose", "stillInPlay", "whyPrice", "whyThink", "whyTiming", "whyAgency", "whyFear", "whyOther", "whyBlank",
   "newClients", "cash",
   "bookingsOnCalT1", "bookingsOnCalT2", "liveT1", "liveT2", "newClientsT1", "newClientsT2", "cashT1", "cashT2",
+  "verbalYes", "verbalSigned", "verbalToSignedDays", "signedDeals", "signedPaid", "signedToPaidDays",
   "setterBase", "commission",
 ];
 
@@ -381,6 +396,20 @@ export interface NewClientWithCredit extends NewClient {
   tier: BookingTier | null;
 }
 
+/**
+ * One booked meeting's verbal, signed and first-paid days (Melbourne dates),
+ * from the v_verbal_signed_paid view. Admin and coach only: reps cannot read
+ * the payment ledger, so their paid dates would all be blank.
+ */
+export interface DealStageRow {
+  pipeline_item_id: string;
+  verbal_date: string | null;
+  signed_date: string | null;
+  paid_date: string | null;
+  days_verbal_to_signed: number | null;
+  days_signed_to_paid: number | null;
+}
+
 export interface BuildTrackerArgs {
   days: string[];
   funnel: TrackerFunnel;
@@ -400,6 +429,8 @@ export interface BuildTrackerArgs {
    */
   commissionCash?: (NewClientWithCredit & { sale_start?: string })[];
   compPlans: CompPlanRow[];
+  /** Verbal, signed and paid days per booked meeting. Left out = those columns stay 0. */
+  dealStages?: DealStageRow[];
 }
 
 /** Setters on a pay plan on a given day (active_from blank = always). */
@@ -515,6 +546,37 @@ export function buildDailyTrackerStats(args: BuildTrackerArgs): Map<string, Trac
     else if (bucket === "missed_by_us") s.missedByUs += 1;
     else if (bucket === "rescheduled") s.reschedules += 1;
     else s.pending += 1;
+  }
+
+  // Verbal to signed to paid, by the closer. A verbal counts on the day it was
+  // given and a signed deal on the day it was signed, so each rate reads
+  // "of the verbals given (or deals signed) in this period, how many moved on".
+  if (args.dealStages?.length) {
+    const stageById = new Map(args.dealStages.map((r) => [r.pipeline_item_id, r]));
+    const counted = new Set<string>();
+    for (const { i } of inView) {
+      if (i.is_reschedule_slot || counted.has(i.id)) continue;
+      const st = stageById.get(i.id);
+      if (!st) continue;
+      counted.add(i.id);
+      if (repId && i.assigned_user_id !== repId) continue;
+      const verbalDay = st.verbal_date ? get(st.verbal_date) : undefined;
+      if (verbalDay) {
+        verbalDay.verbalYes += 1;
+        if (st.signed_date) {
+          verbalDay.verbalSigned += 1;
+          verbalDay.verbalToSignedDays += Number(st.days_verbal_to_signed) || 0;
+        }
+      }
+      const signedDay = st.signed_date ? get(st.signed_date) : undefined;
+      if (signedDay) {
+        signedDay.signedDeals += 1;
+        if (st.paid_date) {
+          signedDay.signedPaid += 1;
+          signedDay.signedToPaidDays += Number(st.days_signed_to_paid) || 0;
+        }
+      }
+    }
   }
 
   // Results: new clients by first deal start day.
