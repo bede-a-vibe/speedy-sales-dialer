@@ -11,6 +11,7 @@ import { useNewClients } from "@/hooks/useNewClients";
 import { useAdminAccess } from "@/hooks/useUserRole";
 import {
   useContactBookingHistory,
+  useDealStages,
   useProductiveHoursByDay,
   useRecordDealPayment,
   useRepCompPlans,
@@ -47,6 +48,7 @@ import {
   tierSplitOf,
   totalCost,
   type CompPlanRow,
+  type DealStageRow,
   type SetterFirstDeal,
   type NewClientWithCredit,
   type SaleCommission,
@@ -96,6 +98,8 @@ interface ColumnDef {
   funnels?: TrackerFunnel[];
   /** Shown only when the tier filter is All (the Tier split section). */
   allTiersOnly?: boolean;
+  /** Admin and coach only (needs the payment ledger); hidden on the view-only link. */
+  adminOnly?: boolean;
   /** Tier 1 / Tier 2 pair: the higher of the two is green on month rows. */
   pair?: string;
 }
@@ -194,6 +198,16 @@ const COLUMNS: ColumnDef[] = [
   { key: "bookingToClose", section: "Closing results", label: "Booking-to-close", fmt: "pct", hint: "new clients ÷ total sets", value: (s) => pctOf(s.newClients, s.totalSets) },
   { key: "liveToClose", section: "Closing results", label: "Live-call-to-close", fmt: "pct", value: (s) => pctOf(s.newClients, s.live) },
   { key: "qualifiedToClose", section: "Closing results", label: "Qualified live-call-to-close", fmt: "pct", hint: "new clients ÷ qualified live calls", value: (s) => pctOf(s.newClients, s.qualifiedLive) },
+
+  // Verbal to signed to paid (Bede 2 Dec). Verbals sit on the day they were given, signed deals on the day they were signed.
+  { key: "verbalYes", section: "Verbal to signed to paid", label: "Verbal yes", fmt: "n", adminOnly: true, hint: "verbal yeses given that day, whether or not they have signed since", value: (s) => s.verbalYes },
+  { key: "verbalSigned", section: "Verbal to signed to paid", label: "Verbals signed", fmt: "n", adminOnly: true, hint: "of that day's verbal yeses, how many have signed since", value: (s) => s.verbalSigned },
+  { key: "verbalToSigned", section: "Verbal to signed to paid", label: "Verbal-to-signed", fmt: "pct", adminOnly: true, hint: "verbals signed ÷ verbal yes. Recent verbals may still sign, so the latest weeks read low", value: (s) => pctOf(s.verbalSigned, s.verbalYes) },
+  { key: "daysVerbalToSigned", section: "Verbal to signed to paid", label: "Days verbal to signed", fmt: "dec", adminOnly: true, hint: "average days from the verbal yes to the signed agreement", value: (s) => ratio(s.verbalToSignedDays, s.verbalSigned) },
+  { key: "signedDeals", section: "Verbal to signed to paid", label: "Signed", fmt: "n", adminOnly: true, hint: "deals signed that day, including ones closed on the call with no verbal step", value: (s) => s.signedDeals },
+  { key: "signedPaid", section: "Verbal to signed to paid", label: "Signed and paid", fmt: "n", adminOnly: true, hint: "of that day's signed deals, how many have a first payment recorded", value: (s) => s.signedPaid },
+  { key: "signedToPaid", section: "Verbal to signed to paid", label: "Signed-to-paid", fmt: "pct", adminOnly: true, hint: "signed and paid ÷ signed", value: (s) => pctOf(s.signedPaid, s.signedDeals) },
+  { key: "daysSignedToPaid", section: "Verbal to signed to paid", label: "Days signed to paid", fmt: "dec", adminOnly: true, hint: "average days from the signed agreement to the first payment recorded", value: (s) => ratio(s.signedToPaidDays, s.signedPaid) },
 
   // Why they didn't close (after the results, Bede 23 Nov)
   { key: "didntClose", section: "Why they didn't close", label: "Didn't close", fmt: "n", hint: "same as Didn't close under Where live calls ended: qualified, latest sitting No close or No close follow-up", value: (s) => s.didntClose },
@@ -309,6 +323,7 @@ const NO_CLIENTS: NewClient[] = [];
 const NO_INPUTS: TrackerInputRow[] = [];
 const NO_PLANS: CompPlanRow[] = [];
 const NO_FIRST_DEALS: SetterFirstDeal[] = [];
+const NO_STAGES: DealStageRow[] = [];
 const NO_TARGETS: TrackerTargetRow[] = [];
 const NO_HOURS = new Map<string, Map<string, number>>();
 const NO_HISTORY: { history: []; contacts: undefined } = { history: [], contacts: undefined };
@@ -725,6 +740,7 @@ export function FunnelTracker({ dateFrom, dateTo, callLogs, bookings, reschedule
   const { data: targets = NO_TARGETS } = useTrackerTargets(firstMonth, lastMonth);
   const { data: compPlans = NO_PLANS } = useRepCompPlans();
   const { data: firstDeals = NO_FIRST_DEALS } = useSetterFirstDeals(canViewAdmin);
+  const { data: dealStages = NO_STAGES } = useDealStages(canViewAdmin);
   const { data: productiveHours = NO_HOURS } = useProductiveHoursByDay(dateFrom, dateTo, funnel === "cold");
 
   const credited = useMemo<NewClientWithCredit[]>(
@@ -737,8 +753,8 @@ export function FunnelTracker({ dateFrom, dateTo, callLogs, bookings, reschedule
   const items = useMemo(() => [...bookings, ...rescheduleSlots], [bookings, rescheduleSlots]);
 
   const daily = useMemo(
-    () => buildDailyTrackerStats({ days, funnel, tier, repId: activeRepId, callLogs, items, inputs, productiveHours, newClients: credited, commissionCash, compPlans }),
-    [days, funnel, tier, activeRepId, callLogs, items, inputs, productiveHours, credited, commissionCash, compPlans],
+    () => buildDailyTrackerStats({ days, funnel, tier, repId: activeRepId, callLogs, items, inputs, productiveHours, newClients: credited, commissionCash, compPlans, dealStages }),
+    [days, funnel, tier, activeRepId, callLogs, items, inputs, productiveHours, credited, commissionCash, compPlans, dealStages],
   );
 
   const months = useMemo<MonthBlock[]>(() => {
@@ -769,8 +785,8 @@ export function FunnelTracker({ dateFrom, dateTo, callLogs, bookings, reschedule
   const targetOf = (month: string, metric: string) => targetMap.get(`${month}|${funnel}|${metric}`)?.value ?? null;
 
   const columns = useMemo(
-    () => COLUMNS.filter((c) => (c.funnels ?? BOTH).includes(funnel) && (!c.allTiersOnly || tier === "all")),
-    [funnel, tier],
+    () => COLUMNS.filter((c) => (c.funnels ?? BOTH).includes(funnel) && (!c.allTiersOnly || tier === "all") && (!c.adminOnly || canViewAdmin)),
+    [funnel, tier, canViewAdmin],
   );
   const sections = useMemo(() => {
     const out: { title: string; span: number }[] = [];

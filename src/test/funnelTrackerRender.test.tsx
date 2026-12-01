@@ -26,6 +26,7 @@ vi.mock("@/hooks/useFunnelTracker", () => ({
     ],
   }),
   useRecordDealPayment: () => ({ mutate: mockRecordPayment, isPending: false }),
+  useDealStages: () => ({ data: [] }),
 }));
 const mockRecordPayment = vi.fn();
 

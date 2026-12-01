@@ -600,3 +600,52 @@ describe("booking qualifier is required", () => {
     expect(qualifierMissing({ ...base, teamSize: "4", monthlyRevenue: "$60,000" })).toBeNull();
   });
 });
+
+describe("verbal to signed to paid", () => {
+  const days = daysBetween("2026-11-29", "2026-12-03");
+  const items: TrackerItem[] = [
+    // Dvine: verbal 1 Dec, signed 2 Dec, not paid.
+    booking({ id: "dvine", contact_id: "dvine", scheduled_for: "2026-12-01T02:00:00Z", appointment_outcome: "showed_closed", assigned_user_id: "closer-a" }),
+    // Closed on the call 30 Nov, paid 1 Dec: no verbal step.
+    booking({ id: "oncall", contact_id: "oncall", scheduled_for: "2026-11-30T02:00:00Z", appointment_outcome: "showed_closed", assigned_user_id: "closer-b" }),
+    // Still a verbal.
+    booking({ id: "open", contact_id: "open", scheduled_for: "2026-12-01T03:00:00Z", appointment_outcome: "showed_verbal_commitment", assigned_user_id: "closer-a" }),
+  ];
+  const dealStages = [
+    { pipeline_item_id: "dvine", verbal_date: "2026-12-01", signed_date: "2026-12-02", paid_date: null, days_verbal_to_signed: 1, days_signed_to_paid: null },
+    { pipeline_item_id: "oncall", verbal_date: null, signed_date: "2026-11-30", paid_date: "2026-12-01", days_verbal_to_signed: null, days_signed_to_paid: 1 },
+    { pipeline_item_id: "open", verbal_date: "2026-12-01", signed_date: null, paid_date: null, days_verbal_to_signed: null, days_signed_to_paid: null },
+    // A meeting outside the loaded bookings is ignored.
+    { pipeline_item_id: "elsewhere", verbal_date: "2026-12-01", signed_date: null, paid_date: null, days_verbal_to_signed: null, days_signed_to_paid: null },
+  ];
+  const build = (over: { repId?: string; dealStages?: typeof dealStages } = { dealStages }) =>
+    buildDailyTrackerStats({ days, funnel: "cold", tier: "all", callLogs: [], items, inputs: [], productiveHours: new Map(), newClients: [], compPlans: [], ...over });
+
+  it("puts verbals on the verbal day and signed deals on the signed day", () => {
+    const daily = build();
+    const dec1 = daily.get("2026-12-01")!;
+    expect(dec1.verbalYes).toBe(2);
+    expect(dec1.verbalSigned).toBe(1);
+    expect(dec1.verbalToSignedDays).toBe(1);
+    expect(dec1.signedDeals).toBe(0);
+    expect(daily.get("2026-12-02")!.signedDeals).toBe(1);
+    expect(daily.get("2026-12-02")!.signedPaid).toBe(0);
+    const nov30 = daily.get("2026-11-30")!;
+    expect(nov30.verbalYes).toBe(0);
+    expect(nov30.signedDeals).toBe(1);
+    expect(nov30.signedPaid).toBe(1);
+    expect(nov30.signedToPaidDays).toBe(1);
+  });
+
+  it("sums into the range total and follows the closer filter", () => {
+    const total = sumTrackerStats(days.map((d) => build().get(d)!));
+    expect([total.verbalYes, total.verbalSigned, total.signedDeals, total.signedPaid]).toEqual([2, 1, 2, 1]);
+    const b = sumTrackerStats(days.map((d) => build({ repId: "closer-b", dealStages }).get(d)!));
+    expect([b.verbalYes, b.signedDeals, b.signedPaid]).toEqual([0, 1, 1]);
+  });
+
+  it("stays at zero when the stages are not loaded", () => {
+    const total = sumTrackerStats(days.map((d) => build({}).get(d)!));
+    expect(total.verbalYes + total.signedDeals).toBe(0);
+  });
+});
