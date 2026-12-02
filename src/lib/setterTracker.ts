@@ -4,17 +4,15 @@
  * week and month totals, metrics across the top.
  *
  * Every count reuses an existing definition: ANSWERED_OUTCOMES for answers,
- * the setter's stage ticks on the call (intro, problem, solution, ask: made
- * cumulative by callStagesOf), exit_reason_connection
- * 'hung_up_immediately' for a hang-up before the end of the intro, the
+ * a conversation is any call with 2 minutes or more of talk time (the same
+ * cut as Team KPIs; the stage ticks were retired 2 Dec 2026),
+ * exit_reason_connection 'hung_up_immediately' for a hang-up before the end of the intro, the
  * Tracker's sets (first meetings booked that day, by booking_method), the
  * Tracker's calendar buckets for how the setter's meetings ended, and
  * get_new_clients credited to the setter of the lead's first booking for
  * units sold and cash.
  */
 import { ANSWERED_OUTCOMES, type ReportCallLog } from "@/lib/reportMetrics";
-import { CONVERSATION_TAGGING_LAUNCH_DATE } from "@/data/constants";
-import { callStagesOf } from "@/lib/callStages";
 import { bookingMethodOf, bookingTierOf, calendarBucketOf, dayKeyOf, type NewClientWithCredit, type TrackerInputRow, type TrackerItem } from "@/lib/funnelTracker";
 
 export type SetterCallLog = Pick<
@@ -25,20 +23,21 @@ export type SetterCallLog = Pick<
   reached_solution_awareness?: boolean | null;
 };
 
-export { callStagesOf } from "@/lib/callStages";
+/** Talk time that makes a call a conversation. */
+export const CONVERSATION_MIN_TALK_SECONDS = 120;
 
 export interface SetterStats {
   daysWorked: number;
   dials: number;
   leads: Set<string>;
   answers: number;
-  /** Call stages (answered calls, cumulative: see callStagesOf). */
+  /** Calls with 2 minutes or more of talk time. */
   convos: number;
-  problem: number;
-  solution: number;
+  /** Calls logged as a follow-up booked, and as not interested. */
+  followUps: number;
+  notInterested: number;
   hangups: number;
   fdqs: number;
-  qualified: number;
   bookedCalls: number;
   talkSeconds: number;
   /** Talk time of the calls that booked. */
@@ -72,7 +71,7 @@ export interface SetterStats {
 
 export function emptySetterStats(): SetterStats {
   return {
-    daysWorked: 0, dials: 0, leads: new Set(), answers: 0, convos: 0, problem: 0, solution: 0, hangups: 0, fdqs: 0, qualified: 0, bookedCalls: 0,
+    daysWorked: 0, dials: 0, leads: new Set(), answers: 0, convos: 0, followUps: 0, notInterested: 0, hangups: 0, fdqs: 0, bookedCalls: 0,
     talkSeconds: 0, bookedTalkSeconds: 0, firstDial: null, lastDial: null, clockedHours: 0, rosteredHours: 0, productiveHours: 0,
     sets: 0, manualSets: 0, dbs: 0, setsT1: 0, setsT2: 0,
     onCal: 0, live: 0, noShows: 0, reschedules: 0, cancels: 0, missedByUs: 0, pending: 0, dqLive: 0, liveQualified: 0, liveNotQualified: 0, sold: 0, cash: 0,
@@ -80,7 +79,7 @@ export function emptySetterStats(): SetterStats {
 }
 
 const SUMMED: (keyof SetterStats)[] = [
-  "daysWorked", "dials", "answers", "convos", "problem", "solution", "hangups", "fdqs", "qualified", "bookedCalls", "talkSeconds", "bookedTalkSeconds",
+  "daysWorked", "dials", "answers", "convos", "followUps", "notInterested", "hangups", "fdqs", "bookedCalls", "talkSeconds", "bookedTalkSeconds",
   "clockedHours", "rosteredHours", "productiveHours", "sets", "manualSets", "dbs", "setsT1", "setsT2",
   "onCal", "live", "noShows", "reschedules", "cancels", "missedByUs", "pending", "dqLive", "liveQualified", "liveNotQualified", "sold", "cash",
 ];
@@ -124,6 +123,7 @@ export function buildSetterDailyStats(args: BuildSetterArgs): Map<string, Setter
     s.dials += 1;
     if (l.contact_id) s.leads.add(l.contact_id);
     s.talkSeconds += Number(l.dialpad_talk_time_seconds) || 0;
+    if ((Number(l.dialpad_talk_time_seconds) || 0) >= CONVERSATION_MIN_TALK_SECONDS) s.convos += 1;
     s.firstDial = s.firstDial == null ? t : Math.min(s.firstDial, t);
     s.lastDial = s.lastDial == null ? t : Math.max(s.lastDial, t);
     const spanKey = `${dayKeyOf(l.created_at)}|${l.user_id}`;
@@ -135,16 +135,11 @@ export function buildSetterDailyStats(args: BuildSetterArgs): Map<string, Setter
     }
     if (!ANSWERED_OUTCOMES.has(l.outcome)) continue;
     s.answers += 1;
-    // Stage ticks exist from the tagging launch; earlier calls only count a booking.
-    const tagged = dayKeyOf(l.created_at) >= CONVERSATION_TAGGING_LAUNCH_DATE;
-    const st = tagged ? callStagesOf(l) : { intro: false, problem: false, solution: false, ask: false, booked: l.outcome === "booked" };
-    if (st.intro) s.convos += 1;
-    if (st.problem) s.problem += 1;
-    if (st.solution) s.solution += 1;
-    if (st.ask) s.qualified += 1;
+    if (l.outcome === "follow_up") s.followUps += 1;
+    if (l.outcome === "not_interested") s.notInterested += 1;
     if (l.exit_reason_connection === "hung_up_immediately") s.hangups += 1;
     if (l.outcome === "disqualified") s.fdqs += 1;
-    if (st.booked) {
+    if (l.outcome === "booked") {
       s.bookedCalls += 1;
       s.bookedTalkSeconds += Number(l.dialpad_talk_time_seconds) || 0;
     }

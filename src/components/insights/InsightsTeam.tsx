@@ -76,7 +76,7 @@ const COLUMNS: { key: SortKey; label: string; hint?: string; format: (r: RepPerf
   { key: "dialsPerHour", label: "Dials/Hr", format: (r) => (r.activeHours > 0 ? r.dialsPerHour.toFixed(1) : "—") },
   { key: "activeHours", label: "Active Hrs", format: (r) => (r.activeHours > 0 ? r.activeHours : "—") },
   { key: "talkTimeSeconds", label: "Talk", format: (r) => formatDurationSeconds(r.talkTimeSeconds) },
-  { key: "conversations", label: "Past intro", hint: "Answered calls that reached the decision maker: the same count as Past intro on the Setter tracker.", format: (r) => r.conversations },
+  { key: "conversations", label: "Past intro", hint: "Answered calls that reached the decision maker. The Setter tracker counts conversations by talk time (2 min+) instead.", format: (r) => r.conversations },
   { key: "bookings", label: "Sets", hint: "First meetings booked in the range. Second meetings left out.", format: (r) => r.bookings },
   { key: "showed", label: "Showed (first mtg)", hint: "First meetings this rep set that sat, by meeting day.", format: (r) => r.showed },
   { key: "closed", label: "Closed (setter)", hint: "Closes credited to whoever made the lead's first booking.", format: (r) => r.closed },
@@ -238,7 +238,7 @@ export function InsightsTeam({ callLogs, bookings, reps, dateFrom, dateTo, activ
         description={
           activeRepId
             ? `Where ${selectedRepLabel ?? "this rep"}'s calls fall apart, plus best pick-up and booking windows.`
-            : "One scorecard per setter: where calls fall apart (same stages as the Setter tracker), the top exit reason, and their best hours (30+ dials an hour to count). Sorted by dials."
+            : "One scorecard per setter: where calls fall apart, the top exit reason, and their best hours (30+ dials an hour to count). Sorted by dials."
         }
       >
         <RepCoachingPanel scorecards={repScorecards} repNameMap={repNameMap} expanded={!!activeRepId} />

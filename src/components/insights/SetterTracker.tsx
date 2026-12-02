@@ -57,27 +57,24 @@ const COLS: Col[] = [
   { key: "avgTalk", section: "Setting", label: "Avg talk per answer", fmt: "dur", value: (s) => per(s.talkSeconds, s.answers) },
   { key: "answerRate", section: "Setting", label: "Answer rate", fmt: "pct", hint: "answers ÷ dials", value: (s) => rate(s.answers, s.dials) },
 
-  // Where calls get to and where they fall apart. Each stage counts the answered calls that
-  // reached it or any later stage (a booked call reached them all), so the counts step down.
-  { key: "convos", section: "Call stages", label: "Past intro", fmt: "n", hint: "reached the decision maker and got past the opener", value: (s) => s.convos },
-  { key: "problem", section: "Call stages", label: "Problem aware", fmt: "n", value: (s) => s.problem },
-  { key: "solution", section: "Call stages", label: "Solution aware", fmt: "n", value: (s) => s.solution },
-  { key: "qualified", section: "Call stages", label: "Got to the ask", fmt: "n", hint: "commitment stage", value: (s) => s.qualified },
-  { key: "bookedCalls", section: "Call stages", label: "Booked on the call", fmt: "n", value: (s) => s.bookedCalls },
-  { key: "answerConvo", section: "Call stages", label: "Answer to intro", fmt: "pct", hint: "past intro ÷ answers", value: (s) => rate(s.convos, s.answers) },
-  { key: "introProblem", section: "Call stages", label: "Intro to problem", fmt: "pct", value: (s) => rate(s.problem, s.convos) },
-  { key: "problemSolution", section: "Call stages", label: "Problem to solution", fmt: "pct", value: (s) => rate(s.solution, s.problem) },
-  { key: "solutionAsk", section: "Call stages", label: "Solution to ask", fmt: "pct", value: (s) => rate(s.qualified, s.solution) },
-  { key: "askBooked", section: "Call stages", label: "Ask to booked", fmt: "pct", value: (s) => rate(s.bookedCalls, s.qualified) },
+  // A conversation is a call with 2 minutes or more of talk time, from Dialpad. Nothing here
+  // is ticked by the setter except the outcome they log.
+  { key: "convos", section: "Conversations", label: "Conversations (2 min+)", fmt: "n", hint: "calls with 2 minutes or more of talk time", value: (s) => s.convos },
+  { key: "answerConvo", section: "Conversations", label: "Answer to conversation", fmt: "pct", hint: "conversations ÷ answers", value: (s) => rate(s.convos, s.answers) },
+  { key: "bookedCalls", section: "Conversations", label: "Booked on the call", fmt: "n", hint: "calls logged as booked", value: (s) => s.bookedCalls },
+  { key: "followUps", section: "Conversations", label: "Follow-ups booked", fmt: "n", hint: "calls logged as a follow-up", value: (s) => s.followUps },
+  { key: "notInterested", section: "Conversations", label: "Not interested", fmt: "n", hint: "calls logged as not interested", value: (s) => s.notInterested },
+  { key: "convoBooked", section: "Conversations", label: "Conversation to booked", fmt: "pct", hint: "booked on the call ÷ conversations", value: (s) => rate(s.bookedCalls, s.convos) },
+  { key: "convoFollowUp", section: "Conversations", label: "Conversation to follow-up", fmt: "pct", hint: "follow-ups booked ÷ conversations", value: (s) => rate(s.followUps, s.convos) },
 
   { key: "rostered", section: "Hours", label: "Rostered hours", fmt: "dec", hint: "entered daily on the Tracker (Daily inputs)", value: (s) => s.rosteredHours },
   { key: "clockOn", section: "Hours", label: "Clock on (first dial)", fmt: "clock", value: (s, l) => (l === "day" ? s.firstDial : null) },
   { key: "clockOff", section: "Hours", label: "Clock off (last dial)", fmt: "clock", value: (s, l) => (l === "day" ? s.lastDial : null) },
   { key: "clocked", section: "Hours", label: "Hours on the phones", fmt: "dec", hint: "first dial to last dial, each setter's own day added up", value: (s) => (s.clockedHours > 0 ? s.clockedHours : null) },
-  { key: "productive", section: "Hours", label: "Time dialling (hours)", fmt: "dec", hint: "productive dialling hours, same as the Tracker and Targets", value: (s) => s.productiveHours },
-  { key: "discrepancy", section: "Hours", label: "Hours discrepancy", fmt: "dec", hint: "time dialling − rostered", value: (s) => (s.rosteredHours > 0 ? s.productiveHours - s.rosteredHours : null) },
+  { key: "productive", section: "Hours", label: "Productive dialling hours", fmt: "dec", hint: "dials × 15s + talk time, same as the Tracker and Targets", value: (s) => s.productiveHours },
+  { key: "discrepancy", section: "Hours", label: "Hours discrepancy", fmt: "dec", hint: "productive dialling hours − rostered", value: (s) => (s.rosteredHours > 0 ? s.productiveHours - s.rosteredHours : null) },
 
-  { key: "productivePerHour", section: "Hours", label: "Productive mins per hour", fmt: "dec", hint: "time dialling ÷ hours on the phones, in minutes: 60 means no gaps between first and last dial", value: (s) => (s.clockedHours > 0 ? (s.productiveHours / s.clockedHours) * 60 : null) },
+  { key: "productivePerHour", section: "Hours", label: "Productive mins per hour", fmt: "dec", hint: "productive dialling hours ÷ hours on the phones, in minutes: 60 means no gaps between first and last dial", value: (s) => (s.clockedHours > 0 ? (s.productiveHours / s.clockedHours) * 60 : null) },
 
   { key: "sets", section: "Sets", label: "Sets (total)", fmt: "n", hint: "first meetings booked that day", value: (s) => s.sets },
   { key: "manual", section: "Sets", label: "Manual sets", fmt: "n", value: (s) => s.manualSets },
@@ -92,8 +89,8 @@ const COLS: Col[] = [
   { key: "convoSet", section: "Sets", label: "Convo to set", fmt: "pct", value: (s) => rate(s.sets, s.convos) },
   { key: "leadSet", section: "Sets", label: "Lead to set", fmt: "pct", value: (s) => rate(s.sets, s.leads.size) },
   { key: "dialsLead", section: "Sets", label: "Dials per lead", fmt: "dec", value: (s) => per(s.dials, s.leads.size) },
-  { key: "dialsHour", section: "Sets", label: "Dials per hour", fmt: "dec", hint: "dials ÷ time dialling", value: (s) => per(s.dials, s.productiveHours) },
-  { key: "setsHour", section: "Sets", label: "Sets per hour", fmt: "dec", value: (s) => per(s.sets, s.productiveHours) },
+  { key: "dialsHour", section: "Sets", label: "Dials per hour", fmt: "dec", hint: "dials ÷ productive dialling hours", value: (s) => per(s.dials, s.productiveHours) },
+  { key: "setsHour", section: "Sets", label: "Sets per hour", fmt: "dec", hint: "sets ÷ productive dialling hours", value: (s) => per(s.sets, s.productiveHours) },
 
   { key: "onCal", section: "Close call outcomes", label: "Booked calls on calendar", fmt: "n", hint: "this setter's first meetings due that day", value: (s) => s.onCal },
   { key: "live", section: "Close call outcomes", label: "Live calls", fmt: "n", value: (s) => s.live },
