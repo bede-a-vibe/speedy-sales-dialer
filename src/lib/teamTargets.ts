@@ -18,7 +18,7 @@
  *
  * Anything stored for a built number is ignored.
  */
-import { DIALS_PER_PRODUCTIVE_HOUR, SS_HOURS } from "@/lib/kpiStandards";
+import { DIALS_PER_PRODUCTIVE_HOUR, SS_HOURS, type RampBand } from "@/lib/kpiStandards";
 
 export type TargetKey =
   | "hoursPerDay" | "dialsPerHour" | "dialsPerDay" | "pickupRate" | "pickupsPerDay" | "convRate" | "convsPerDay"
@@ -106,5 +106,47 @@ export function buildFromHours<T extends Partial<Targets>>(t: T): T {
     showedPerDay: round(showed, 1),
     qualifiedShowedPerDay: round(qualifiedShowed, 1),
     closesPerDay: round(closes, 2),
+  };
+}
+
+/** A rep's daily targets while they are in a tenure band. */
+export interface BandTargets {
+  hours: number | null;
+  dials: number | null;
+  pickupRate: number | null;
+  sets: number | null;
+  booksPerHour: number | null;
+  /** Minimum bookings per productive hour to pass this band. */
+  minToPass: number | null;
+  showRate: number | null;
+  showed: number | null;
+  closed: number | null;
+}
+
+/**
+ * The tenure ramp: scale the rep's full targets by the band's shares, then run
+ * the same funnel. At 100% shares (day 91+) this is exactly their Team KPIs
+ * targets.
+ */
+export function bandTargets(full: Targets, band: RampBand): BandTargets {
+  const share = (v: number | null, pct: number | null) => (v == null || pct == null ? null : (v * pct) / 100);
+  const t = buildFromHours({
+    ...full,
+    hoursPerDay: share(full.hoursPerDay, band.hoursShare),
+    bookingsPerPickup: share(full.bookingsPerPickup, band.bookingShare),
+    showRate: share(full.showRate, band.showShare),
+    qualifiedShowRate: share(full.qualifiedShowRate, band.showShare),
+  });
+  const built = t.hoursPerDay != null;
+  return {
+    hours: round(t.hoursPerDay, 1),
+    dials: built ? t.dialsPerDay : null,
+    pickupRate: t.pickupRate,
+    sets: built ? t.bookingsPerDay : null,
+    booksPerHour: built ? t.booksPerHour : null,
+    minToPass: built ? round(share(t.booksPerHour, band.passShare), 2) : null,
+    showRate: round(t.showRate, 0),
+    showed: built ? t.showedPerDay : null,
+    closed: built ? t.closesPerDay : null,
   };
 }

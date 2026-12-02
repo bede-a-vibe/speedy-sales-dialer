@@ -1,70 +1,86 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { RotateCcw, Target } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { useRampBands, useSaveRampBands } from "@/hooks/useKpiSettings";
+import { useRampBands, useSaveRampBands, useTeamTargets } from "@/hooks/useKpiSettings";
 import { useIsAdmin } from "@/hooks/useUserRole";
-import { dialsFlowThrough, setsFlowThrough } from "@/lib/kpiStandards";
+import type { RampBand } from "@/lib/kpiStandards";
+import { DEFAULT_CONFIG, bandTargets, targetsFor, type BandTargets } from "@/lib/teamTargets";
 
-// What you set. Productive hours a day first: the two built columns follow it.
+// What you set: how much of the full target applies while a rep is that new.
 const FIELDS = [
-  { key: "hoursPerDay", label: "Productive hours / day" },
-  { key: "dialsPerHour", label: "Dials / productive hour" },
-  { key: "booksPerHour", label: "Bookings / productive hour" },
-  { key: "pickupRate", label: "Pick-up rate %" },
-  { key: "showRate", label: "Show rate %" },
-  { key: "closeRate", label: "Close rate %" },
+  { key: "hoursShare", label: "Hours", hint: "% of the full productive hours a day" },
+  { key: "bookingShare", label: "Bookings", hint: "% of the full bookings per pick-up" },
+  { key: "showShare", label: "Show rate", hint: "% of the full show rates" },
+  { key: "passShare", label: "Pass mark", hint: "minimum bookings per hour to pass, as a % of this band's own bookings per hour" },
 ] as const;
+type ShareKey = (typeof FIELDS)[number]["key"];
+type Row = Record<ShareKey, string>;
 
-// What gets built from it, live as you type. Never stored.
-const BUILT = [
-  { label: "Dials / day", from: "hours × dials per hour", value: (r: Row) => { const h = n(r.hoursPerDay), d = n(r.dialsPerHour); return h == null ? null : dialsFlowThrough(h, d); } },
-  { label: "Meetings set / day", from: "hours × bookings per hour", value: (r: Row) => { const h = n(r.hoursPerDay), b = n(r.booksPerHour); return h == null ? null : setsFlowThrough(h, b); } },
-  { label: "Showed / day", from: "meetings set × show rate", value: (r: Row) => { const h = n(r.hoursPerDay), b = n(r.booksPerHour), s = n(r.showRate); const sets = h == null ? null : setsFlowThrough(h, b); return sets == null || s == null ? null : Math.round(sets * s) / 100; } },
-] as const;
+// What gets built from it, live as you type, down the same funnel as Set targets on Team KPIs.
+const BUILT: { label: string; value: (t: BandTargets) => number | null; suffix?: string }[] = [
+  { label: "Productive hrs / day", value: (t) => t.hours },
+  { label: "Dials / day", value: (t) => t.dials },
+  { label: "Meetings set / day", value: (t) => t.sets },
+  { label: "Bookings / productive hr", value: (t) => t.booksPerHour },
+  { label: "Min to pass / hr", value: (t) => t.minToPass },
+  { label: "Show rate", value: (t) => t.showRate, suffix: "%" },
+  { label: "Showed / day", value: (t) => t.showed },
+  { label: "Closes / day", value: (t) => t.closed },
+];
 
-const n = (v: string) => (v.trim() === "" || Number.isNaN(Number(v)) ? null : Number(v));
+const num = (v: string) => (v.trim() === "" || Number.isNaN(Number(v)) ? null : Number(v));
 
-type Row = Record<"hoursPerDay" | "dialsPerHour" | "booksPerHour" | "pickupRate" | "showRate" | "closeRate", string>;
-
-/** Admin-only editor for the tenure-band targets that drive the per-rep cards. */
+/**
+ * Admin-only editor for the tenure ramp. A band is not a second set of
+ * targets: it is a share of the full targets set on Team KPIs, so the two
+ * screens always agree. The built columns here use the Setter (role) targets;
+ * each rep's own card uses their own.
+ */
 export function RampTargetsEditor() {
   const isAdmin = useIsAdmin();
   const { data } = useRampBands();
+  const { data: teamCfg = DEFAULT_CONFIG } = useTeamTargets();
   const save = useSaveRampBands();
   const [rows, setRows] = useState<Record<string, Row>>({});
 
   useEffect(() => {
     if (!data) return;
-    setRows(Object.fromEntries(data.bands.map((b: any) => [b.label,
+    setRows(Object.fromEntries(data.bands.map((b) => [b.label,
       Object.fromEntries(FIELDS.map((f) => [f.key, b[f.key] == null ? "" : String(b[f.key])])) as Row])));
   }, [data]);
 
-  const num = n;
+  // The setter role's full targets, with nobody's personal overrides.
+  const full = useMemo(() => targetsFor({ ...teamCfg, userRole: {}, users: {} }, "").t, [teamCfg]);
+
   const onSave = async () => {
-    const out: Record<string, any> = {};
+    const out: Record<string, Pick<RampBand, ShareKey>> = {};
     for (const [label, r] of Object.entries(rows)) {
-      out[label] = Object.fromEntries(FIELDS.map((f) => [f.key, num(r[f.key])]));
-      out[label].hoursPerDay = out[label].hoursPerDay ?? 0;
+      out[label] = { hoursShare: num(r.hoursShare) ?? 100, bookingShare: num(r.bookingShare), showShare: num(r.showShare), passShare: num(r.passShare) };
     }
     try { await save.mutateAsync(out); toast.success("Targets saved"); }
-    catch (e: any) { toast.error(e.message ?? "Couldn't save targets"); }
+    catch (e) { toast.error(e instanceof Error ? e.message : "Couldn't save targets"); }
   };
   const onReset = async () => {
-    if (!confirm("Reset every tenure target back to the standard figures?")) return;
+    if (!confirm("Reset every tenure share back to the standard figures?")) return;
     try { await save.mutateAsync(null); toast.success("Targets reset to standard"); }
-    catch (e: any) { toast.error(e.message ?? "Couldn't reset"); }
+    catch (e) { toast.error(e instanceof Error ? e.message : "Couldn't reset"); }
   };
 
   return (
     <Card>
       <CardHeader className="pb-3">
         <CardTitle className="flex items-center gap-2 text-base">
-          <Target className="h-5 w-5 text-primary" /> Targets{data?.customised ? " (custom)" : ""}
+          <Target className="h-5 w-5 text-primary" /> Tenure ramp{data?.customised ? " (custom)" : ""}
         </CardTitle>
-        <CardDescription>Daily targets by tenure: each rep gets the row that matches how long they've been here. Set productive hours a day and the rates; dials, meetings set and showed are built from them. Weekly = daily × 5, monthly = daily × 18.6. Leave a box blank for no target.{isAdmin ? "" : " Only admins can change these."}</CardDescription>
+        <CardDescription>
+          How much of the full target a rep carries while they are new. Type the shares; every number marked built comes from the
+          targets set on Team KPIs, run down the same funnel, so the two screens always agree. Day 91+ at 100% is the full target.
+          The built columns here use the Setter (role) targets; each rep's card uses their own. Leave a share blank for no target.
+          {isAdmin ? "" : " Only admins can change these."}
+        </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
         <div className="overflow-x-auto">
@@ -72,28 +88,32 @@ export function RampTargetsEditor() {
             <thead>
               <tr className="text-left text-xs text-muted-foreground">
                 <th className="py-2 pr-3 font-medium">Tenure</th>
-                {FIELDS.map((f) => <th key={f.key} className="py-2 pr-3 font-medium">{f.label}</th>)}
-                {BUILT.map((b) => <th key={b.label} className="py-2 pr-3 font-medium" title={`Built from ${b.from}`}>{b.label}<span className="block font-normal">built</span></th>)}
+                {FIELDS.map((f) => <th key={f.key} className="py-2 pr-3 font-medium" title={f.hint}>{f.label}<span className="block font-normal">% of full</span></th>)}
+                {BUILT.map((b) => <th key={b.label} className="py-2 pr-3 font-medium">{b.label}<span className="block font-normal">built</span></th>)}
               </tr>
             </thead>
             <tbody>
-              {Object.entries(rows).map(([label, r]) => (
-                <tr key={label} className="border-t border-border">
-                  <td className="py-2 pr-3 font-medium whitespace-nowrap">{label}</td>
-                  {FIELDS.map((f) => (
-                    <td key={f.key} className="py-2 pr-3">
-                      {isAdmin ? (
-                        <Input type="number" step="0.01" inputMode="decimal" className="h-8 w-20 font-mono" value={r[f.key]}
-                          onChange={(e) => setRows((s) => ({ ...s, [label]: { ...s[label], [f.key]: e.target.value } }))} />
-                      ) : <span className="font-mono">{r[f.key] || "—"}</span>}
-                    </td>
-                  ))}
-                  {BUILT.map((b) => {
-                    const v = b.value(r);
-                    return <td key={b.label} className="py-2 pr-3 font-mono text-muted-foreground" title={`Built from ${b.from}`}>{v == null ? "—" : v}</td>;
-                  })}
-                </tr>
-              ))}
+              {(data?.bands ?? []).filter((b) => rows[b.label]).map((b) => {
+                const r = rows[b.label];
+                const built = bandTargets(full, { ...b, hoursShare: num(r.hoursShare) ?? 100, bookingShare: num(r.bookingShare), showShare: num(r.showShare), passShare: num(r.passShare) });
+                return (
+                  <tr key={b.label} className="border-t border-border">
+                    <td className="py-2 pr-3 font-medium whitespace-nowrap">{b.label}</td>
+                    {FIELDS.map((f) => (
+                      <td key={f.key} className="py-2 pr-3">
+                        {isAdmin ? (
+                          <Input type="number" step="1" inputMode="decimal" className="h-8 w-20 font-mono" value={r[f.key]} aria-label={`${b.label} ${f.label} share`}
+                            onChange={(e) => setRows((s) => ({ ...s, [b.label]: { ...s[b.label], [f.key]: e.target.value } }))} />
+                        ) : <span className="font-mono">{r[f.key] ? `${r[f.key]}%` : "—"}</span>}
+                      </td>
+                    ))}
+                    {BUILT.map((col) => {
+                      const v = col.value(built);
+                      return <td key={col.label} className="py-2 pr-3 font-mono text-muted-foreground">{v == null ? "—" : `${v}${col.suffix ?? ""}`}</td>;
+                    })}
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -102,7 +122,7 @@ export function RampTargetsEditor() {
             <Button variant="ghost" onClick={onReset} disabled={save.isPending}>
               <RotateCcw className="mr-1 h-4 w-4" /> Reset to defaults
             </Button>
-            <Button onClick={onSave} disabled={save.isPending}>{save.isPending ? "Saving…" : "Save targets"}</Button>
+            <Button onClick={onSave} disabled={save.isPending}>{save.isPending ? "Saving…" : "Save ramp"}</Button>
           </div>
         )}
       </CardContent>
