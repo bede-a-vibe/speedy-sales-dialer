@@ -7,6 +7,7 @@ import { useBookedAppointmentsByDateRange, useRescheduleSlotsByDateRange } from 
 import { formatDurationSeconds } from "@/lib/duration";
 import { getReportMetrics } from "@/lib/reportMetrics";
 import { PerformancePanelSkeleton } from "@/components/skeletons/PageSkeletons";
+import { Skeleton } from "@/components/ui/skeleton";
 
 function StatTile({
   label,
@@ -61,7 +62,21 @@ export function DashboardPerformancePanel({ embedded = false }: { embedded?: boo
         </div>
       )}
 
-      {isLoading ? (
+      {isLoading && embedded ? (
+        // The same shape as the loaded card (four tiles and one line), so nothing jumps when the numbers land.
+        <div aria-hidden="true">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="space-y-2 rounded-lg border border-border bg-background p-4">
+                <Skeleton className="h-3 w-20" />
+                <Skeleton className="h-7 w-16" />
+                <Skeleton className="h-3 w-28" />
+              </div>
+            ))}
+          </div>
+          <Skeleton className="mt-3 h-5 w-72 max-w-full" />
+        </div>
+      ) : isLoading ? (
         <PerformancePanelSkeleton />
       ) : (
         <>
