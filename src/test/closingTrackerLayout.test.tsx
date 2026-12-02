@@ -84,4 +84,45 @@ describe("Closing tracker layout", () => {
     const idx = headers2.findIndex((h) => h.textContent === "Bookings made");
     expect(row.querySelectorAll("td")[idx + 1].textContent).toBe("2");
   });
+
+  it("opens the period total to a pinned line per closer", () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ClosingTracker
+          dateFrom="2026-11-17"
+          dateTo="2026-11-21"
+          bookings={[booking("a", "tier_1"), booking("b", "tier_2")]}
+          reps={[{ user_id: "bede", display_name: "Bede", email: null }, { user_id: "ben", display_name: "Ben", email: null }]}
+        />
+      </QueryClientProvider>,
+    );
+    const headers = screen.getAllByRole("columnheader").filter((h) => !h.hasAttribute("colspan") && h.textContent !== "Day");
+    const col = (label: string) => headers.findIndex((h) => h.textContent === label) + 1;
+    const toggle = screen.getByRole("button", { name: "Period total" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    const block = toggle.closest("tbody")!;
+    expect(block).toHaveAttribute("data-period-block");
+    expect(block.querySelectorAll("tr")).toHaveLength(1);
+    fireEvent.click(toggle);
+    // Only the closer gets a line: Ben set the meetings but has none due as closer.
+    const lines = block.querySelectorAll("tr[data-closer-line]");
+    expect(lines).toHaveLength(1);
+    const cells = lines[0].querySelectorAll("td");
+    expect(cells[0].textContent).toBe("Bede");
+    expect(cells[col("Bookings due")].textContent).toBe("2");
+    // Bookings made is a setter number, so the closer's line shows his own sets only.
+    expect(cells[col("Bookings made")].textContent).toBe("0");
+    // Team-wide numbers are not split by closer.
+    expect(cells[col("Available slots")].textContent).toBe("\u2014");
+  });
+
+  it("has no closer lines to open when a rep is picked", () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ClosingTracker dateFrom="2026-11-17" dateTo="2026-11-21" bookings={[booking("a", "tier_1")]} activeRepId="bede" selectedRepLabel="Bede" />
+      </QueryClientProvider>,
+    );
+    expect(screen.queryByRole("button", { name: "Period total" })).toBeNull();
+    expect(screen.getByText("Period total")).toBeInTheDocument();
+  });
 });

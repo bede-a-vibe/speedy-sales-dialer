@@ -284,6 +284,7 @@ export default function InsightsPage({ defaultTab = "overview" }: InsightsPagePr
               rescheduleSlots={rescheduleSlots}
               activeRepId={activeRepId}
               selectedRepLabel={activeRepId ? selectedRepLabel : undefined}
+              reps={reps}
             />
           </TabsContent>
 
