@@ -197,6 +197,13 @@
       "when": 1796012659696,
       "tag": "0027_security_fix_backups_coverage_team_reads",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1796171440818,
+      "tag": "0028_allow_all_contact_dq_reasons",
+      "breakpoints": true
     }
   ]
 }
