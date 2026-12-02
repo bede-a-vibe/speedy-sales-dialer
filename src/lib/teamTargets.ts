@@ -35,7 +35,7 @@ const EMPTY = Object.fromEntries(TARGET_FIELDS.map((f) => [f.key, null])) as Tar
 
 export const DEFAULT_CONFIG: TeamTargetsConfig = {
   roles: {
-    setter: { dialsPerDay: 375, hoursPerDay: 7.5, pickupRate: 30, convRate: 30, bookingsPerDay: 6.75, bookingsPerPickup: 6, qualifiedRate: 85, showRate: 40, qualifiedShowRate: 50, closeRate: 25 },
+    setter: { dialsPerDay: 375, hoursPerDay: 5.6, pickupRate: 30, convRate: 30, bookingsPerDay: 6.75, bookingsPerPickup: 6, qualifiedRate: 85, showRate: 40, qualifiedShowRate: 50, closeRate: 25 },
     closer: { showRate: 40, qualifiedShowRate: 50, closeRate: 25, qualifiedRate: 85 },
   },
   userRole: {},
