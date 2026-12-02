@@ -46,8 +46,8 @@ describe("Setters tab, All setters", () => {
     const dialsCol = headers.findIndex((h) => h.textContent === "Dials") + 1;
     const cell = (row: Element, i: number) => within(row as HTMLElement).getAllByRole("cell")[i];
 
-    // Range total and October are closed: one line each, no setter lines under them.
-    const range = screen.getByRole("button", { name: "Range total" }).closest("tr")!;
+    // Period total and October are closed: one line each, no setter lines under them.
+    const range = screen.getByRole("button", { name: "Period total" }).closest("tr")!;
     expect(cell(range, dialsCol)).toHaveTextContent("14");
     expect(cell(range.nextElementSibling!, 0)).toHaveTextContent("Oct 2026 total");
     const oct = screen.getByRole("button", { name: "Oct 2026 total" }).closest("tr")!;
@@ -64,7 +64,7 @@ describe("Setters tab, All setters", () => {
     expect(cell(day.nextElementSibling!, dialsCol)).toHaveTextContent("2");
 
     // Opening the range total shows the setters' range lines; Ben's includes his October dial.
-    fireEvent.click(screen.getByRole("button", { name: "Range total" }));
+    fireEvent.click(screen.getByRole("button", { name: "Period total" }));
     const benRange = range.nextElementSibling!;
     expect(cell(benRange, 0)).toHaveTextContent("Ben");
     expect(cell(benRange, dialsCol)).toHaveTextContent("3");
