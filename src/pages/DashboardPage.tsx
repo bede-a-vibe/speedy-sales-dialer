@@ -10,6 +10,7 @@ import { MyNumbers } from "@/components/dashboard/MyNumbers";
 import { PayThisMonthCard } from "@/components/dashboard/PayThisMonthCard";
 import { DashboardFold } from "@/components/dashboard/DashboardFold";
 import { MyBookingsSection } from "@/components/dashboard/MyBookingsSection";
+import { BestHoursSection } from "@/components/dashboard/BestHoursSection";
 import { MyEarningsSection } from "@/components/dashboard/MyEarningsSection";
 import { MySalesPanel } from "@/components/dashboard/MySalesPanel";
 import { DailyAchievements, LongTermAchievements } from "@/components/dashboard/AchievementBadges";
@@ -78,6 +79,7 @@ export default function DashboardPage() {
         {/* Row 6: everything else, one line each until opened */}
         <div className="space-y-3">
           <MyBookingsSection />
+          <BestHoursSection />
           <DashboardFold id="my-numbers" title="My numbers" summary="Your setting and closing, day by day">
             <MyNumbers embedded />
           </DashboardFold>
