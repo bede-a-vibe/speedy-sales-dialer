@@ -1,67 +1,61 @@
 import { CircleCheck, ListChecks, Lock, PhoneCall, TriangleAlert, Unlock } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { PanelSection } from "@/components/training/PanelSection";
-import { STAGE_EXIT_REASONS, EXIT_STAGE_LABELS, type ExitStageKey } from "@/lib/funnelMetrics";
 
 /**
- * THE SCRIPT — and the four stage checkboxes it drives.
+ * THE SCRIPT.
  *
  * Level 1 is what a setter runs from day one, in the sales lead's order:
  * Opener (with mini discovery), Pitch, Appointment Setting, Ending Call.
  *
- * The script is NOT reordered to match the tracker. It does not need to be —
- * the linear script already passes every gate in tracker order. The gates are
- * embedded inside the blocks rather than being blocks of their own, and the
- * Pitch block carries TWO of them. Each gate line below is tagged with the
- * checkbox it earns, so the rep ticks as they go instead of guessing at the end.
- *
- * Checkbox columns on call_logs: reached_connection, reached_problem_awareness,
- * reached_solution_awareness, reached_commitment. "Booked" is the outcome, not
- * a checkbox.
+ * Reps no longer tick stages in the dialer (retired 2 Dec 2026): a
+ * conversation is counted from talk time, 2 minutes or more. The five key
+ * lines are still marked below, because each one is a question that needs a
+ * real answer before the rep moves on. The Pitch block carries TWO of them.
  *
  * Do not reword any script line without the sales lead's sign-off.
  */
 
 type Gate = "connected" | "problem" | "solution" | "commitment" | "booked";
 
-const GATES: Record<Gate, { label: string; cls: string; exitKey: ExitStageKey | null }> = {
-  connected: { label: "Connected", cls: "border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-300", exitKey: "connection" },
-  problem: { label: "Problem", cls: "border-violet-500/40 bg-violet-500/10 text-violet-700 dark:text-violet-300", exitKey: "problem" },
-  solution: { label: "Solution", cls: "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300", exitKey: "solution" },
-  commitment: { label: "Commitment", cls: "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300", exitKey: "commitment" },
-  booked: { label: "Booked", cls: "border-primary/40 bg-primary/10 text-primary", exitKey: "booking" },
+const GATES: Record<Gate, { label: string; cls: string }> = {
+  connected: { label: "Connected", cls: "border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-300" },
+  problem: { label: "Problem", cls: "border-violet-500/40 bg-violet-500/10 text-violet-700 dark:text-violet-300" },
+  solution: { label: "Solution", cls: "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300" },
+  commitment: { label: "Commitment", cls: "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300" },
+  booked: { label: "Booked", cls: "border-primary/40 bg-primary/10 text-primary" },
 };
 
-/** What earns each tick. This is the bit reps get wrong. */
-const TICK_RULES: { gate: Gate; earnedBy: string; tickWhen: string; notWhen: string }[] = [
+/** When each key line has done its job. This is the bit reps get wrong. */
+const KEY_LINES: { gate: Gate; earnedBy: string; doneWhen: string; notWhen: string }[] = [
   {
     gate: "connected",
     earnedBy: '"how\'s business? How\'s the marketing treating ya?"',
-    tickWhen: "They answered it. A real reply about their business, past about fifteen seconds of talking.",
+    doneWhen: "They answered it. A real reply about their business, past about fifteen seconds of talking.",
     notWhen: "They picked up. Picking up is not connecting.",
   },
   {
     gate: "problem",
     earnedBy: "The mini discovery that follows",
-    tickWhen: "They named something themselves — quiet patch, bad agency, too much on, no idea where jobs come from.",
+    doneWhen: "They named something themselves — quiet patch, bad agency, too much on, no idea where jobs come from.",
     notWhen: "You described a problem and they went \"yeah\". You naming it does not count.",
   },
   {
     gate: "solution",
     earnedBy: '"...it\'s worth having a look at right?"',
-    tickWhen: "They agreed it is worth a look. That agreement is the gate, and it is why the pause is in the script.",
-    notWhen: "You said the line and kept talking. No answer, no tick.",
+    doneWhen: "They agreed it is worth a look. That agreement is the point of the line, and it is why the pause is in the script.",
+    notWhen: "You said the line and kept talking. No answer, not done.",
   },
   {
     gate: "commitment",
     earnedBy: '"Sound fair enough?"',
-    tickWhen: "A verbal yes to the 10-15 minutes, before any date is discussed.",
+    doneWhen: "A verbal yes to the 10-15 minutes, before any date is discussed.",
     notWhen: "They have not objected. Silence is not a yes.",
   },
   {
     gate: "booked",
     earnedBy: "Appointment setting",
-    tickWhen: "Specific day, specific time, email captured. This one is the call outcome, not a checkbox.",
+    doneWhen: "Specific day, specific time, email captured. Then log the call as Booked.",
     notWhen: "\"Sometime next week\" or \"flick me an email and we'll sort it\".",
   },
 ];
@@ -120,7 +114,7 @@ const CORE: { n: number; title: string; blocks: Block[] }[] = [
           { text: "All I need from ya is 10-15 on Google Meet to see how this system would work for your business. If we aren't a good fit, you'll walk away with a Blueprint on how to get more of the right type of Work by using the system yourself. Sound Fair Enough?", gate: "commitment" },
           { text: "Perfect, I will show you what is working for Our Guys in your industry, what they spend, what they make and also have a bit of a look at what you're currently doing and how the system would work for you." },
         ],
-        note: "This one block carries two of the four checkboxes. Both are questions, and both need an actual answer before you tick. That is what the pauses are for.",
+        note: "This one block carries two of the key lines. Both are questions, and both need an actual answer before you move on. That is what the pauses are for.",
       },
     ],
   },
@@ -176,7 +170,7 @@ const UNLOCKS: Unlockable[] = [
     name: "Pre-qualifying questions",
     when: "Once you are booking consistently and the four blocks feel automatic.",
     why:
-      "Makes the booking better rather than more frequent. It gives the closer something to walk in with, and it filters out meetings that were never going to go anywhere. Slot it in after the pitch, before you ask for the email — it does not change any checkbox.",
+      "Makes the booking better rather than more frequent. It gives the closer something to walk in with, and it filters out meetings that were never going to go anywhere. Slot it in after the pitch, before you ask for the email.",
     blocks: [
       {
         label: "Option 1 — the softer version",
@@ -224,7 +218,7 @@ const UNLOCKS: Unlockable[] = [
     name: "Deeper discovery before the pitch",
     when: "Once the sales lead signs you off. Not before.",
     why:
-      "Expanding the mini discovery into real problem and solution work, so the prospect has named something that hurts before you pitch anything. Same four checkboxes, earned earlier and more solidly. It converts better done well and much worse done clumsily, which is why it is not where you start.",
+      "Expanding the mini discovery into real problem and solution work, so the prospect has named something that hurts before you pitch anything. It converts better done well and much worse done clumsily, which is why it is not where you start.",
     blocks: [
       {
         label: "Problem questions — one, then wait",
@@ -263,7 +257,7 @@ function LineRow({ line }: { line: Line }) {
     <div className={g ? "rounded-md border border-border bg-background/70 px-2 py-1.5" : undefined}>
       {g && (
         <Badge variant="outline" className={`mb-1 font-mono text-[9px] uppercase ${g.cls}`}>
-          ✓ tick {g.label}
+          {g.label}
         </Badge>
       )}
       <p className="text-sm leading-relaxed">{line.text}</p>
@@ -277,20 +271,20 @@ export function SetterScript() {
       <div className="rounded-xl border border-primary/25 bg-primary/5 p-4">
         <h3 className="font-medium text-foreground">Run these four blocks. That is the whole call.</h3>
         <p className="mt-1 text-sm text-muted-foreground">
-          Opener, pitch, appointment setting, ending. In that order, word for word, including the pauses. The four stage
-          checkboxes in the dialer are earned by specific lines inside these blocks — they are marked below. Tick them
-          as you go, while the call is live. Reconstructing them afterwards is guesswork and it poisons the funnel data
-          everything else on this page is built from.
+          Opener, pitch, appointment setting, ending. In that order, word for word, including the pauses. You do not
+          tick stages in the dialer any more. A call counts as a conversation on its own once it runs 2 minutes or
+          more. The key lines are still marked below, because each one is a question that needs a real answer before
+          you move on.
         </p>
       </div>
 
       <PanelSection
         icon={ListChecks}
-        title="What earns each tick"
-        description="The script already passes every gate in tracker order. You are not reordering anything — you are noticing when a gate is passed."
+        title="When each key line has done its job"
+        description="Five lines carry the call. You are not reordering anything. You are waiting for a real answer before you move on."
       >
         <div className="space-y-2">
-          {TICK_RULES.map((t) => {
+          {KEY_LINES.map((t) => {
             const g = GATES[t.gate];
             return (
               <div key={t.gate} className="rounded-lg border border-border bg-card p-3">
@@ -299,8 +293,8 @@ export function SetterScript() {
                   <span className="text-sm font-medium">{t.earnedBy}</span>
                 </div>
                 <p className="mt-1 text-xs">
-                  <span className="font-medium text-emerald-700 dark:text-emerald-300">Tick when:</span>{" "}
-                  <span className="text-muted-foreground">{t.tickWhen}</span>
+                  <span className="font-medium text-emerald-700 dark:text-emerald-300">Done when:</span>{" "}
+                  <span className="text-muted-foreground">{t.doneWhen}</span>
                 </p>
                 <p className="mt-0.5 text-xs">
                   <span className="font-medium text-destructive">Not when:</span>{" "}
@@ -314,9 +308,9 @@ export function SetterScript() {
           <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
           <p className="text-xs text-muted-foreground">
             <span className="font-medium text-foreground">The one to watch:</span> the Pitch block carries two
-            checkboxes, not one. "Worth having a look at right?" earns Solution. "Sound fair enough?" earns Commitment.
-            They are ten seconds apart and both need an actual answer. Ticking both because you said both lines is the
-            most likely way this data goes wrong.
+            key lines, not one. "Worth having a look at right?" is Solution. "Sound fair enough?" is Commitment.
+            They are ten seconds apart and both need an actual answer. Saying both lines and talking through the
+            pauses is the most likely way this call goes wrong.
           </p>
         </div>
       </PanelSection>
@@ -361,36 +355,41 @@ export function SetterScript() {
 
       <PanelSection
         icon={TriangleAlert}
-        title="If the call dies, log where and why"
-        description="The dialer asks for a reason at whichever stage you stopped. These are the options, so you can pick honestly instead of reaching for the nearest one."
+        title="What you log when the call ends"
+        description="Three things. Nothing else is needed from you."
       >
         <div className="space-y-2">
-          {(["connection", "problem", "solution", "commitment", "booking"] as ExitStageKey[]).map((key) => (
-            <div key={key} className="rounded-md border border-border bg-card px-3 py-2">
-              <p className="text-xs font-semibold">{EXIT_STAGE_LABELS[key]}</p>
-              <div className="mt-1 flex flex-wrap gap-1">
-                {STAGE_EXIT_REASONS[key]
-                  .filter((o) => o.value !== "other")
-                  .map((o) => (
-                    <Badge key={o.value} variant="outline" className="border-border bg-muted/40 font-normal text-[11px]">
-                      {o.label}
-                    </Badge>
-                  ))}
-              </div>
-            </div>
-          ))}
+          <div className="rounded-md border border-border bg-card px-3 py-2">
+            <p className="text-xs font-semibold">1. The outcome</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              Booked, follow-up, not interested, and so on. Pick the honest one, not the flattering one.
+            </p>
+          </div>
+          <div className="rounded-md border border-border bg-card px-3 py-2">
+            <p className="text-xs font-semibold">2. Hung up at opener, or Dropped, ring back</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              Only if that is what happened. Hung up at opener means they were gone during or straight after the
+              opener. Dropped means the line cut out, and it rings them straight back.
+            </p>
+          </div>
+          <div className="rounded-md border border-border bg-card px-3 py-2">
+            <p className="text-xs font-semibold">3. One line of context</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              Their words, the objection, what actually happened. That free text is where the next version of this
+              playbook comes from.
+            </p>
+          </div>
         </div>
         <p className="mt-3 text-xs text-muted-foreground">
-          Pick the honest one, not the flattering one. "No pain acknowledged" and "deflected questions" mean different
-          things and lead to different coaching. If none fit, use Other and write what actually happened in the notes
-          box — that free text is where the next version of this playbook comes from.
+          You do not pick a stage or a reason per stage any more. Conversations are counted from talk time: 2 minutes
+          or more.
         </p>
       </PanelSection>
 
       <PanelSection
         icon={Unlock}
         title="What you add next, and when"
-        description="One at a time, in this order. Four blocks run cleanly beats seven run badly. None of these change the checkboxes."
+        description="One at a time, in this order. Four blocks run cleanly beats seven run badly."
       >
         <div className="space-y-2.5">
           {UNLOCKS.map((u) => (
@@ -452,7 +451,7 @@ export function SetterScript() {
           </p>
           <p className="pt-1 text-muted-foreground">
             You move up a level when the sales lead reviews your calls and says so — not when you feel ready, and not
-            when you hit a booking number. A call can book for the wrong reasons, and the stage ticks are how we tell
+            when you hit a booking number. A call can book for the wrong reasons, and the call review is how we tell
             the difference.
           </p>
         </div>
