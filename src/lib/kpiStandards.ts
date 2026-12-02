@@ -2,9 +2,15 @@
  * Setter KPI standards — the single source for targets, ramp and alert bands.
  * Productive hours are dials × 15 seconds + talk time (productiveDiallingHours,
  * changed 2 Dec 2026 from 25 seconds a dial + 5 minutes a booking). The
- * hours-based targets below were rescaled the same day by the ratio the hours
- * moved (about 0.75), so each is as hard to hit as before: 7.5 hours a day
- * became 5.6, bookings per hour 0.9 became 1.2, dials per hour 50 became 67.
+ * hours a day target was rescaled the same day by the ratio the hours moved
+ * (about 0.75): 7.5 became 5.6.
+ *
+ * The rate targets are benched on Bede's own cold calls over the 180 days to
+ * 2 Dec 2026 (1,317 logged calls, 26 bookings): pick-up to conversation 24%,
+ * bookings per pick-up 7%, bookings per productive hour 0.63, dials per
+ * productive hour 49. Earlier ramp bands keep their old share of the day 91+
+ * figure. Pick-up rate is NOT benched: setters cannot move it much, it only
+ * drops when calls are cut off before they ring out.
  *
  * The 15-minute idle cutoff only feeds the fallback for reps with no call
  * rows. It is LOCKED: changing it moves that fallback more than 4x.
@@ -32,7 +38,7 @@ export const PRODUCTIVE_DAYS_PER_MONTH = 18.6;
 
 export const STEADY_STATE = [
   { metric: "Productive dialling hours", daily: 5.6, weekly: 28, monthly: 104.2 },
-  { metric: "Bookings per productive hour", daily: 1.2, weekly: 1.2, monthly: 1.2 },
+  { metric: "Bookings per productive hour", daily: 0.63, weekly: 0.63, monthly: 0.63 },
   { metric: "Meetings set", daily: 6.75, weekly: 34, monthly: 126 },
   { metric: "Meetings showed", daily: 2.7, weekly: 13.5, monthly: 50 },
   { metric: "Deals closed", daily: 0.68, weekly: 3.4, monthly: 15 },
@@ -54,10 +60,10 @@ export interface RampBand {
 
 export const RAMP: RampBand[] = [
   { label: "Day 1", fromDay: 1, toDay: 1, hoursPerDay: 3, booksPerHour: null, setsPerDay: null, showRate: null, minToPass: null, dialsPerDay: 200, pickupRate: 30, closeRate: 25 },
-  { label: "Days 1–30", fromDay: 2, toDay: 30, hoursPerDay: 5.6, booksPerHour: 0.44, setsPerDay: 2.5, showRate: 20, minToPass: 0.33, dialsPerDay: 375, pickupRate: 30, closeRate: 25 },
-  { label: "Days 31–60", fromDay: 31, toDay: 60, hoursPerDay: 5.6, booksPerHour: 0.63, setsPerDay: 3.5, showRate: 28, minToPass: 0.47, dialsPerDay: 375, pickupRate: 30, closeRate: 25 },
-  { label: "Days 61–90", fromDay: 61, toDay: 90, hoursPerDay: 5.6, booksPerHour: 0.96, setsPerDay: 5.4, showRate: 35, minToPass: 0.74, dialsPerDay: 375, pickupRate: 30, closeRate: 25 },
-  { label: "Day 91+", fromDay: 91, toDay: Infinity, hoursPerDay: 5.6, booksPerHour: 1.2, setsPerDay: 6.75, showRate: 40, minToPass: 0.87, dialsPerDay: 375, pickupRate: 30, closeRate: 25 },
+  { label: "Days 1–30", fromDay: 2, toDay: 30, hoursPerDay: 5.6, booksPerHour: 0.23, setsPerDay: 2.5, showRate: 20, minToPass: 0.18, dialsPerDay: 375, pickupRate: 30, closeRate: 25 },
+  { label: "Days 31–60", fromDay: 31, toDay: 60, hoursPerDay: 5.6, booksPerHour: 0.33, setsPerDay: 3.5, showRate: 28, minToPass: 0.25, dialsPerDay: 375, pickupRate: 30, closeRate: 25 },
+  { label: "Days 61–90", fromDay: 61, toDay: 90, hoursPerDay: 5.6, booksPerHour: 0.5, setsPerDay: 5.4, showRate: 35, minToPass: 0.39, dialsPerDay: 375, pickupRate: 30, closeRate: 25 },
+  { label: "Day 91+", fromDay: 91, toDay: Infinity, hoursPerDay: 5.6, booksPerHour: 0.63, setsPerDay: 6.75, showRate: 40, minToPass: 0.46, dialsPerDay: 375, pickupRate: 30, closeRate: 25 },
 ];
 
 export function rampForTenure(startIso: string | null | undefined, now = new Date(), bands: RampBand[] = RAMP): { band: RampBand; day: number } {
@@ -73,11 +79,11 @@ export type DiagKey =
 export interface DiagBand { key: DiagKey; label: string; target: number | null; below: number | null; above?: number; unit: "%" | "/hr"; note: string }
 
 export const DIAGNOSTICS: DiagBand[] = [
-  { key: "dials_per_hour", label: "Dials per productive hour", target: 67, below: 47, above: 94, unit: "/hr", note: "Over 94 = list-burning" },
-  { key: "pickup_rate", label: "Pickup rate", target: 30, below: 25, unit: "%", note: "Measured" },
-  // Target set by Bede, 2 Dec 2026. No alert threshold given, so the row shows the target and never alerts.
-  { key: "pickup_to_conversation", label: "Pickup → conversation (2 min+)", target: 30, below: null, unit: "%", note: "2 minutes or more of talk time" },
-  { key: "bookings_per_pickup", label: "Bookings per pickup", target: 6, below: 4, unit: "%", note: "Measured" },
+  { key: "dials_per_hour", label: "Dials per productive hour", target: 49, below: 34, above: 69, unit: "/hr", note: "Over 69 = list-burning" },
+  { key: "pickup_rate", label: "Pickup rate", target: 30, below: 25, unit: "%", note: "Not a coaching number. Low only if calls are cut off before they ring out" },
+  // Bede's own rate over 180 days. No alert threshold given, so the row shows the target and never alerts.
+  { key: "pickup_to_conversation", label: "Pickup → conversation (2 min+)", target: 24, below: null, unit: "%", note: "2 minutes or more of talk time" },
+  { key: "bookings_per_pickup", label: "Bookings per pickup", target: 7, below: 4, unit: "%", note: "Measured" },
   { key: "showed_to_qualified", label: "Showed → qualified", target: 85, below: 80, unit: "%", note: "Measured from booked calls" },
 ];
 
