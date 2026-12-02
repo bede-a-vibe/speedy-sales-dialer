@@ -86,15 +86,22 @@ export function DashboardPerformancePanel({ embedded = false }: { embedded?: boo
               value={metrics.dialer.dials}
               subtext={`${metrics.dialer.pickUps} pick ups, ${metrics.dialer.pickUpRate}% connect rate`}
             />
+            {/* Conversations (2 min+ talk time) is the KPI the setters are coached on. It
+                replaced Show-up rate here, which read 0% most of the day: meetings set
+                today have not happened yet. Show rate lives in My bookings. */}
+            <StatTile
+              label="Conversations"
+              value={metrics.dialer.conversations}
+              subtext={
+                metrics.dialer.pickUps > 0
+                  ? `2 min+, ${Math.round((metrics.dialer.conversations / metrics.dialer.pickUps) * 100)}% of pick ups`
+                  : "2 min+ of talk time"
+              }
+            />
             <StatTile
               label="Bookings Made"
               value={metrics.bookingsMade.totalBookingsMade}
               subtext={`${metrics.bookingsMade.sameDayNextDayBookings} same or next day`}
-            />
-            <StatTile
-              label="Show-Up Rate"
-              value={`${setter.showUpRate}%`}
-              subtext={`${setter.showed} showed from ${setter.appointmentsScheduled} set`}
             />
             <StatTile
               label="Talk Time"
