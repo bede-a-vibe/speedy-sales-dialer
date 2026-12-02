@@ -44,6 +44,8 @@ interface Props {
   rescheduleSlots?: BookedAppointmentReportItem[];
   activeRepId?: string;
   selectedRepLabel?: string;
+  /** Names for the per-closer lines under the period total. */
+  reps?: { user_id: string; display_name: string | null; email: string | null }[];
 }
 
 type Item = BookedAppointmentReportItem;
@@ -92,6 +94,9 @@ function fmtWeek(from: string, to: string) {
 }
 
 const OPEN_STORAGE_KEY = "insights-closing-open-v1";
+/** Open-state key of the period total (its closer lines show when open). */
+const RANGE_KEY = "range";
+const NO_REPS: NonNullable<Props["reps"]> = [];
 function readOpenState(): Record<string, boolean> {
   try {
     const raw = window.localStorage.getItem(OPEN_STORAGE_KEY);
@@ -339,6 +344,8 @@ interface RowDef {
   hint?: string;
   value: (s: Stats) => number | null;
   emphasis?: boolean;
+  /** Team-wide number (shared calendar, revenue records): left blank on a closer's line. */
+  team?: boolean;
 }
 interface SectionDef {
   title: string;
@@ -393,7 +400,7 @@ function buildSections(repFiltered = false): SectionDef[] {
       rows: [
         repFiltered
           ? { label: "Available slots (team-wide)", fmt: "n", hint: `${slotsHint}. The calendar is shared, so this is not filtered by rep.`, value: (s) => s.availableSlots }
-          : { label: "Available slots", fmt: "n", hint: slotsHint, value: (s) => s.availableSlots },
+          : { label: "Available slots", fmt: "n", hint: slotsHint, value: (s) => s.availableSlots, team: true },
         { label: "Bookings made", fmt: "n", hint: repFiltered ? "first meetings booked by this rep as setter, by the day they were booked" : "first meetings, by the day they were booked", value: (s) => s.booked },
         { label: "Second meetings booked", fmt: "n", hint: "follow-up meetings, by the day they were booked", value: (s) => s.secondBooked },
         { label: "Bookings due", fmt: "n", hint: "meetings scheduled for the day", value: (s) => s.due, emphasis: true },
@@ -406,7 +413,7 @@ function buildSections(repFiltered = false): SectionDef[] {
         { label: "Rescheduled", fmt: "n", value: (s) => s.rescheduled },
         { label: "Double booked", fmt: "n", hint: "slots sharing a closer and a start time, cancelled meetings left out", value: (s) => s.doubleBooked },
         { label: "Meeting time (Fathom)", fmt: "hm", hint: "recorded sittings only", value: (s) => s.meetingMinutes },
-        { label: "Booking rate", fmt: "pct", hint: repFiltered ? "bookings due ÷ team-wide available slots" : "bookings due ÷ available slots", value: (s) => pct(s.due, s.availableSlots), emphasis: true },
+        { label: "Booking rate", fmt: "pct", hint: repFiltered ? "bookings due ÷ team-wide available slots" : "bookings due ÷ available slots", value: (s) => pct(s.due, s.availableSlots), emphasis: true, team: true },
       ],
     },
     {
@@ -498,8 +505,8 @@ function buildSections(repFiltered = false): SectionDef[] {
         { label: "Same-day closes", fmt: "n", hint: "closed on the first sitting", value: (s) => s.closedFirst },
         { label: "Follow-up closes", fmt: "n", hint: "closed on a second meeting", value: (s) => s.closedFollow },
         { label: "Total closes", fmt: "n", hint: "meetings marked Close, by meeting day", value: (s) => s.closed, emphasis: true },
-        { label: "New clients (revenue records)", fmt: "n", hint: "team, every source: first deal starts that day. Same number as Won on Overview and Closed on the Funnel", value: (s) => s.newClients, emphasis: true },
-        { label: "New client MRR", fmt: "money", hint: "first-deal monthly value, every source", value: (s) => s.newClientsMrr },
+        { label: "New clients (revenue records)", fmt: "n", hint: "team, every source: first deal starts that day. Same number as Won on Overview and Closed on the Funnel", value: (s) => s.newClients, emphasis: true, team: true },
+        { label: "New client MRR", fmt: "money", hint: "first-deal monthly value, every source", value: (s) => s.newClientsMrr, team: true },
         { label: "Verbal commitments", fmt: "n", value: (s) => s.verbal },
         { label: "Retainer deals", fmt: "n", hint: "closes with a monthly value", value: (s) => s.retainerDeals },
         { label: "One-off deals", fmt: "n", hint: "closes with a one-off fee", value: (s) => s.oneOffDeals },
@@ -605,7 +612,7 @@ function useMeetingMinutes(itemIds: string[]) {
   });
 }
 
-export function ClosingTracker({ dateFrom, dateTo, bookings, rescheduleSlots = [], activeRepId, selectedRepLabel }: Props) {
+export function ClosingTracker({ dateFrom, dateTo, bookings, rescheduleSlots = [], activeRepId, selectedRepLabel, reps = NO_REPS }: Props) {
   const [tier, setTier] = useState<TierFilter>("all");
   const { data: rawNewClients = NO_CLIENTS } = useNewClients(dateFrom, dateTo);
   // A new client takes the tier of the contact's latest booking, as on the Tracker.
@@ -705,20 +712,45 @@ export function ClosingTracker({ dateFrom, dateTo, bookings, rescheduleSlots = [
   const setAllOpen = (open: boolean) =>
     setOpen(Object.fromEntries(months.flatMap((m) => [[m.month, open], ...m.weeks.map((w) => [weekKey(w[0]), open])])));
 
-  // The period total stays pinned under the header; its height moves as labels wrap, so it is measured.
+  // The period total opens to show a line per closer; closed by default. Not shown with a rep picked.
+  const canOpenRange = !activeRepId;
+  const rangeOpen = canOpenRange && (openState[RANGE_KEY] ?? false);
+  // One line per closer with meetings due in the period, on the same rule as picking a rep:
+  // meetings by closer (assigned_user_id), bookings made by setter (created_by).
+  const closerLines = useMemo(() => {
+    if (!rangeOpen) return [];
+    const days = new Set(months.flatMap((m) => m.days));
+    const name = new Map(reps.map((r) => [r.user_id, r.display_name || r.email || "Unnamed"]));
+    const ids = [...new Set(all.map((b) => b.assigned_user_id).filter((id): id is string => !!id))];
+    const inTier = (list: Item[], f: TierFilter) => (f === "all" ? list : list.filter((i) => tierOf(i) === f));
+    return ids
+      .map((id) => {
+        const mine = all.filter((b) => b.assigned_user_id === id);
+        const set = all.filter((b) => b.created_by === id);
+        const one = (f: TierFilter) => computeStats(inTier(mine, f), days, minutesByItem, inTier(set, f));
+        const bundle: Bundle = { s: one(tier), t1: tier === "all" ? one("tier_1") : emptyStats(), t2: tier === "all" ? one("tier_2") : emptyStats() };
+        return { id, name: name.get(id) ?? "Unnamed", bundle };
+      })
+      .filter((c) => c.bundle.s.due > 0 || c.bundle.s.resolved > 0)
+      .sort((a, b) => b.bundle.s.due - a.bundle.s.due || a.name.localeCompare(b.name));
+  }, [rangeOpen, months, reps, all, tier, tierOf, minutesByItem]);
+
+  // The period total and its closer lines sit in their own table body, pinned under the header as
+  // one block; the header's height moves as labels wrap, so it is measured. Pinned cells need a
+  // solid background so the rows scrolling underneath do not show through.
   const [headRef, headHeight] = useElementHeight<HTMLTableSectionElement>();
-  const cells = (b: Bundle | undefined, level: "range" | "month" | "week" | "day", pinned = false) =>
+  const cells = (b: Bundle | undefined, level: "range" | "month" | "week" | "day", pinned = false, sub = false) =>
     metrics.map(({ section, row }) => {
-      const v = row.value(b ?? EMPTY_BUNDLE);
+      const v = sub && row.team ? null : row.value(b ?? EMPTY_BUNDLE);
       const empty = v === null || v === 0;
-      const total = level !== "day";
+      const total = level !== "day" && !sub;
       return (
         <td
           key={`${section}|${row.label}`}
-          style={pinned ? { top: headHeight } : undefined}
           className={cn(
             "border-b border-border px-1.5 py-1 text-center font-mono tabular-nums whitespace-nowrap",
-            pinned && "sticky z-[15] bg-solid-primary-20",
+            pinned && (sub ? "bg-card" : "bg-solid-primary-20"),
+            sub && "py-0.5 text-[11px]",
             sectionStart.has(`${section}|${row.label}`) && "border-l",
             total && "font-semibold",
             empty ? "text-muted-foreground/50" : "text-foreground",
@@ -746,7 +778,7 @@ export function ClosingTracker({ dateFrom, dateTo, bookings, rescheduleSlots = [
   return (
     <ReportSection
       title="Closing tracker"
-      description={`One row per day, week and month totals that collapse, and a period total at the top${selectedRepLabel ? `, ${selectedRepLabel}: bookings made as setter, everything else as closer; available slots stay team-wide` : ""}. Bookings made count by the day booked; everything else counts by the day of the meeting. Show rates use resolved slots; close rates use pitched meetings; cash is the first collection.`}
+      description={`One row per day, week and month totals that collapse, and a period total at the top${activeRepId ? "" : " (open it for a line per closer)"}${selectedRepLabel ? `, ${selectedRepLabel}: bookings made as setter, everything else as closer; available slots stay team-wide` : ""}. Bookings made count by the day booked; everything else counts by the day of the meeting. Show rates use resolved slots; close rates use pitched meetings; cash is the first collection.`}
       className="overflow-hidden"
     >
       <div className="mb-2 flex flex-wrap items-center gap-3">
@@ -811,13 +843,32 @@ export function ClosingTracker({ dateFrom, dateTo, bookings, rescheduleSlots = [
               ))}
             </tr>
           </thead>
-          <tbody>
-            {months.length > 0 ? (
-              <tr>
-                <td style={{ top: headHeight }} className={cn(stickyDay, "z-[16] bg-solid-primary-25 font-semibold")}>Period total</td>
+          {months.length > 0 ? (
+            <tbody data-period-block className="sticky z-[15]" style={{ top: headHeight }}>
+              <tr className={cn(canOpenRange && "cursor-pointer")} onClick={canOpenRange ? () => setOpen({ [RANGE_KEY]: !rangeOpen }) : undefined}>
+                <td className={cn(stickyDay, "bg-solid-primary-25 px-1 font-semibold")}>
+                  {canOpenRange ? (
+                    <button type="button" aria-expanded={rangeOpen} className="flex items-center gap-1 rounded-sm px-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                      <ChevronRight className={cn("h-3.5 w-3.5 shrink-0 transition-transform", rangeOpen && "rotate-90")} aria-hidden="true" />
+                      <span>Period total</span>
+                    </button>
+                  ) : (
+                    <span className="px-1">Period total</span>
+                  )}
+                </td>
                 {cells(stats.get("range"), "range", true)}
               </tr>
-            ) : null}
+              {closerLines.map((c) => (
+                <tr key={c.id} data-closer-line={c.id}>
+                  <td className="sticky left-0 z-10 border-b border-r border-border bg-card px-2 py-0.5 pl-7 whitespace-nowrap text-[11px] text-muted-foreground">
+                    {c.name}
+                  </td>
+                  {cells(c.bundle, "range", true, true)}
+                </tr>
+              ))}
+            </tbody>
+          ) : null}
+          <tbody>
             {months.map((m) => {
               const mOpen = monthOpen(m.month);
               return (
