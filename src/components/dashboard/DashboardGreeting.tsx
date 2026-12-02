@@ -12,16 +12,25 @@ function getTimeGreeting() {
   return { text: "Good evening", Icon: Moon };
 }
 
-function getMotivation(calls: number, streak: number) {
-  if (calls === 0 && streak > 0) return `${streak}-day streak on the line — let's keep it alive! 🔥`;
+/**
+ * The line under the greeting. It follows the share of the person's own daily
+ * dial target, not fixed call counts: the old version said "LEGENDARY" at 50
+ * calls whatever the target was (56 of 133 on 2 Dec 2026).
+ */
+export function getMotivation(calls: number, streak: number, dailyTarget: number) {
+  if (calls === 0 && streak > 0) return `${streak}-day streak on the line. Let's keep it alive! 🔥`;
   if (calls === 0) return "Ready to make today count? Let's go! 🎯";
-  if (calls < 10) return "Great start — keep the momentum rolling!";
-  if (calls < 25) return "You're heating up! Don't stop now 🔥";
-  if (calls < 50) return "Incredible pace — you're a machine 💪";
-  return "LEGENDARY performance today! 🏆";
+  const target = dailyTarget > 0 ? dailyTarget : 50;
+  const share = calls / target;
+  if (share >= 1) return "Target smashed. LEGENDARY performance today! 🏆";
+  const left = target - calls;
+  if (share >= 0.75) return `${left} to go to hit today's target. Finish strong 💪`;
+  if (share >= 0.5) return "Past halfway. Keep the pace 💪";
+  if (share >= 0.25) return "You're heating up! Don't stop now 🔥";
+  return "Good start. Keep the momentum rolling!";
 }
 
-export function DashboardGreeting() {
+export function DashboardGreeting({ dailyTarget }: { dailyTarget: number }) {
   const { user } = useAuth();
   const { data: todaysCalls = 0 } = useTodayCallCount(user?.id);
   const { data: streak = 0 } = useStreak(user?.id);
@@ -52,7 +61,7 @@ export function DashboardGreeting() {
           </h2>
           <p className="text-sm text-muted-foreground flex items-center gap-1.5">
             <Sparkles className="h-3.5 w-3.5 text-primary" />
-            {getMotivation(todaysCalls, streak)}
+            {getMotivation(todaysCalls, streak, dailyTarget)}
           </p>
         </div>
       </div>
