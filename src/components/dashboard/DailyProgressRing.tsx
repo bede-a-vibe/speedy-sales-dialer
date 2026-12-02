@@ -27,7 +27,8 @@ function useIndividualDialTarget(userId?: string): number {
   }, [targets, userId]);
 }
 
-export function DailyProgressRing() {
+/** `embedded`: drawn inside the Today card, so it brings no card of its own. */
+export function DailyProgressRing({ embedded = false }: { embedded?: boolean } = {}) {
   const { user } = useAuth();
   const { data: todaysCalls = 0 } = useTodayCallCount(user?.id);
   const dailyTarget = useIndividualDialTarget(user?.id);
@@ -51,15 +52,20 @@ export function DailyProgressRing() {
   return (
     <div
       className={cn(
-        "relative rounded-xl border p-6 flex flex-col items-center justify-center transition-all duration-700",
-        isComplete
-          ? "border-[hsl(var(--outcome-booked))]/40 bg-[hsl(var(--outcome-booked))]/5 shadow-[0_0_30px_-8px_hsl(var(--outcome-booked)/0.3)]"
-          : "border-border bg-card",
+        "relative flex flex-col items-center justify-center transition-all duration-700",
+        embedded
+          ? ""
+          : cn(
+              "rounded-xl border p-6",
+              isComplete
+                ? "border-[hsl(var(--outcome-booked))]/40 bg-[hsl(var(--outcome-booked))]/5 shadow-[0_0_30px_-8px_hsl(var(--outcome-booked)/0.3)]"
+                : "border-border bg-card",
+            ),
       )}
     >
       <ConfettiBurst active={confettiActive} />
 
-      <div className="relative w-[150px] h-[150px]">
+      <div className={cn("relative", embedded ? "h-[132px] w-[132px]" : "h-[150px] w-[150px]")}>
         <svg
           className="w-full h-full -rotate-90"
           viewBox={`0 0 ${(RADIUS + STROKE) * 2} ${(RADIUS + STROKE) * 2}`}

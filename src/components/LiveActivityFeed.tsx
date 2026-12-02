@@ -14,6 +14,9 @@ interface RealtimeLog {
   userName?: string;
 }
 
+/** Rows shown: the same as the leaderboard beside it on the Dashboard, so the two cards sit level. */
+const FEED_ROWS = 5;
+
 export const LiveActivityFeed = forwardRef<HTMLDivElement>(function LiveActivityFeed(_, ref) {
   const [items, setItems] = useState<RealtimeLog[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -26,7 +29,7 @@ export const LiveActivityFeed = forwardRef<HTMLDivElement>(function LiveActivity
         .from("call_logs")
         .select("id, outcome, created_at, contact_id, user_id, contacts(business_name)")
         .order("created_at", { ascending: false })
-        .limit(8);
+        .limit(FEED_ROWS);
 
       if (data) {
         const userIds = [...new Set(data.map((d: any) => d.user_id))];
@@ -76,7 +79,7 @@ export const LiveActivityFeed = forwardRef<HTMLDivElement>(function LiveActivity
             userName: "Rep",
           };
 
-          setItems((prev) => [newItem, ...prev].slice(0, 8));
+          setItems((prev) => [newItem, ...prev].slice(0, FEED_ROWS));
         }
       )
       .subscribe();
@@ -88,7 +91,7 @@ export const LiveActivityFeed = forwardRef<HTMLDivElement>(function LiveActivity
 
   if (isLoading) {
     return (
-      <div ref={ref} className="bg-card border border-border rounded-lg p-5">
+      <div ref={ref} className="bg-card border border-border rounded-xl p-5">
         <div className="flex items-center gap-2 mb-4">
           <Activity className="h-4 w-4 text-primary" />
           <h3 className="text-[10px] uppercase tracking-widest text-muted-foreground">Live Activity</h3>
@@ -109,7 +112,7 @@ export const LiveActivityFeed = forwardRef<HTMLDivElement>(function LiveActivity
 
   if (items.length === 0) {
     return (
-      <div ref={ref} className="bg-card border border-border rounded-lg p-5">
+      <div ref={ref} className="bg-card border border-border rounded-xl p-5">
         <div className="flex items-center gap-2 mb-4">
           <Activity className="h-4 w-4 text-primary" />
           <h3 className="text-[10px] uppercase tracking-widest text-muted-foreground">Live Activity</h3>
@@ -123,7 +126,7 @@ export const LiveActivityFeed = forwardRef<HTMLDivElement>(function LiveActivity
   }
 
   return (
-    <div ref={ref} className="bg-card border border-border rounded-lg p-5">
+    <div ref={ref} className="bg-card border border-border rounded-xl p-5">
       <div className="flex items-center gap-2 mb-4">
         <div className="relative">
           <Activity className="h-4 w-4 text-primary" />

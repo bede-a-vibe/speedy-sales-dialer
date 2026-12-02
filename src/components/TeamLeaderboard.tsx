@@ -52,7 +52,7 @@ export const TeamLeaderboard = forwardRef<HTMLDivElement>(function TeamLeaderboa
 
   if (isLoading) {
     return (
-      <div ref={ref} className="bg-card border border-border rounded-lg p-5">
+      <div ref={ref} className="bg-card border border-border rounded-xl p-5">
         <div className="flex items-center gap-2 mb-4">
           <Trophy className="h-4 w-4 text-primary" />
           <h3 className="text-[10px] uppercase tracking-widest text-muted-foreground">Weekly Leaderboard</h3>
@@ -76,7 +76,7 @@ export const TeamLeaderboard = forwardRef<HTMLDivElement>(function TeamLeaderboa
 
   if (reps.length === 0) {
     return (
-      <div ref={ref} className="bg-card border border-border rounded-lg p-5">
+      <div ref={ref} className="bg-card border border-border rounded-xl p-5">
         <div className="flex items-center gap-2 mb-4">
           <Trophy className="h-4 w-4 text-primary" />
           <h3 className="text-[10px] uppercase tracking-widest text-muted-foreground">Weekly Leaderboard</h3>
@@ -90,7 +90,7 @@ export const TeamLeaderboard = forwardRef<HTMLDivElement>(function TeamLeaderboa
   }
 
   return (
-    <div ref={ref} className="bg-card border border-border rounded-lg p-5">
+    <div ref={ref} className="bg-card border border-border rounded-xl p-5">
       <div className="flex items-center gap-2 mb-4">
         <Trophy className="h-4 w-4 text-primary" />
         <h3 className="text-[10px] uppercase tracking-widest text-muted-foreground">Weekly Leaderboard</h3>
