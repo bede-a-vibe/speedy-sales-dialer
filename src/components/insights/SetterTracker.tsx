@@ -22,6 +22,8 @@ import {
   type TrackerItem,
 } from "@/lib/funnelTracker";
 import { buildSetterDailyStats, per, rate, sumSetterStats, type SetterStats } from "@/lib/setterTracker";
+import { useTeamTargets } from "@/hooks/useKpiSettings";
+import { DEFAULT_CONFIG, targetsFor, type Targets } from "@/lib/teamTargets";
 
 interface Props {
   dateFrom: string;
@@ -113,6 +115,27 @@ const COLS: Col[] = [
   { key: "cashBooking", section: "Close call outcomes", label: "Cash per booking", fmt: "money", hint: "÷ booked calls on calendar", value: (s) => per(s.cash, s.onCal) },
   { key: "cashLive", section: "Close call outcomes", label: "Cash per live call", fmt: "money", value: (s) => per(s.cash, s.live) },
 ];
+
+/**
+ * Columns that have a target (set on Targets, Team KPIs). A cell goes red when
+ * the number is under it. Counts scale with the days the setter dialled; rates
+ * compare as they are. Pick-up rate and close rate are left out on purpose: a
+ * setter cannot move them much.
+ */
+const perDay = (target: number | null, s: SetterStats) => (target == null || s.daysWorked <= 0 ? null : target * s.daysWorked);
+const COL_TARGETS: Record<string, { kind: "count" | "rate"; of: (t: Targets, s: SetterStats) => number | null }> = {
+  dials: { kind: "count", of: (t, s) => perDay(t.dialsPerDay, s) },
+  productive: { kind: "count", of: (t, s) => perDay(t.hoursPerDay, s) },
+  sets: { kind: "count", of: (t, s) => perDay(t.bookingsPerDay, s) },
+  dialsHour: { kind: "rate", of: (t) => t.dialsPerHour },
+  setsHour: { kind: "rate", of: (t) => t.booksPerHour },
+  answerConvo: { kind: "rate", of: (t) => t.convRate },
+  answerSet: { kind: "rate", of: (t) => t.bookingsPerPickup },
+  showRate: { kind: "rate", of: (t) => t.showRate },
+  qualifiedRate: { kind: "rate", of: (t) => t.qualifiedRate },
+};
+type TargetOf = (c: Col, s: SetterStats) => number | null;
+const NO_TARGET: TargetOf = () => null;
 
 const CLOCK = new Intl.DateTimeFormat("en-AU", { timeZone: "Australia/Melbourne", hour: "numeric", minute: "2-digit" });
 
@@ -250,6 +273,31 @@ export function SetterTracker({ dateFrom, dateTo, callLogs, bookings, reschedule
       daily: buildSetterDailyStats({ days, setterIds: new Set([st.id]), callLogs, items, inputs, productiveHours, newClients }),
     }));
   }, [selected, setters, months, callLogs, bookings, rescheduleSlots, inputs, productiveHours, newClients]);
+  // Targets: one setter's own, or for the All setters lines the sum of each setter's count
+  // targets and the setter role's rates.
+  const { data: targetCfg = DEFAULT_CONFIG } = useTeamTargets();
+  const targetOfSetter = useCallback(
+    (uid: string): TargetOf => {
+      const { t } = targetsFor(targetCfg, uid);
+      return (c, s) => COL_TARGETS[c.key]?.of(t, s) ?? null;
+    },
+    [targetCfg],
+  );
+  const targetOfTeam = useCallback(
+    (days: string[]): TargetOf => {
+      if (selected !== ALL) return targetOfSetter(selected);
+      const roleT = targetsFor({ ...targetCfg, userRole: {}, users: {} }, "").t;
+      const each = perSetter.map((st) => ({ t: targetsFor(targetCfg, st.id).t, stats: sumSetterStats(days.map((d) => st.daily.get(d)!).filter(Boolean)) }));
+      return (c, s) => {
+        const def = COL_TARGETS[c.key];
+        if (!def) return null;
+        if (def.kind === "rate") return def.of(roleT, s);
+        const parts = each.map((e) => def.of(e.t, e.stats)).filter((n): n is number => n != null);
+        return parts.length ? parts.reduce((a, b) => a + b, 0) : null;
+      };
+    },
+    [selected, targetCfg, perSetter, targetOfSetter],
+  );
   const setterRows = (days: string[], level: Level, combined: SetterStats, pinned = false) => {
     if (perSetter.length === 0) return null;
     // Nothing happened (no dials, sets, meetings or sales): no per-setter rows.
@@ -264,7 +312,7 @@ export function SetterTracker({ dateFrom, dateTo, callLogs, bookings, reschedule
           <td className={cn("sticky left-0 z-10 border-b border-r border-border bg-card px-2 py-0.5 whitespace-nowrap text-[11px] text-muted-foreground", level === "day" ? "pl-6" : "pl-7")}>
             {st.name}
           </td>
-          {cells(stats, level, true, pinned)}
+          {cells(stats, level, true, pinned, targetOfSetter(st.id))}
         </tr>
       ));
   };
@@ -302,13 +350,19 @@ export function SetterTracker({ dateFrom, dateTo, callLogs, bookings, reschedule
   // one block; the header's height moves as labels wrap, so it is measured. Pinned cells need a
   // solid background so the rows scrolling underneath do not show through.
   const [headRef, headHeight] = useElementHeight<HTMLTableSectionElement>();
-  const cells = (s: SetterStats, level: Level, sub = false, pinned = false) =>
+  const cells = (s: SetterStats, level: Level, sub = false, pinned = false, targetOf: TargetOf = NO_TARGET) =>
     COLS.map((c) => {
       const v = c.value(s, level);
       const empty = v == null || v === 0;
+      // Under target: only where there is a number to judge (a day off or a day to come has none).
+      const target = targetOf(c, s);
+      const judged = target != null && v != null && (COL_TARGETS[c.key]?.kind === "rate" || s.daysWorked > 0);
+      const under = judged && v! < target!;
       return (
         <td
           key={c.key}
+          data-under-target={under || undefined}
+          title={judged ? `Target ${format(target, c.fmt, level)}${under ? ": under" : ""}` : undefined}
           className={cn(
             "border-b border-border px-1.5 py-1 text-center font-mono tabular-nums whitespace-nowrap",
             pinned && (sub ? "bg-card" : "bg-solid-primary-20"),
@@ -318,6 +372,7 @@ export function SetterTracker({ dateFrom, dateTo, callLogs, bookings, reschedule
             empty && c.fmt !== "worked" ? "text-muted-foreground/50" : "text-foreground",
             c.fmt === "worked" && level === "day" && v === 0 && "text-muted-foreground/50",
             c.key === "discrepancy" && v != null && v < -0.5 && "text-red-600 dark:text-red-400",
+            under && "bg-red-500/10 font-semibold text-red-600 dark:text-red-400",
           )}
         >
           {format(v, c.fmt, level)}
@@ -402,7 +457,7 @@ export function SetterTracker({ dateFrom, dateTo, callLogs, bookings, reschedule
                     <span className="px-1">Period total</span>
                   )}
                 </td>
-                {cells(total(months.flatMap((m) => m.days)), "range", false, true)}
+                {cells(total(months.flatMap((m) => m.days)), "range", false, true, targetOfTeam(months.flatMap((m) => m.days)))}
               </tr>
               {rangeOpen ? setterRows(months.flatMap((m) => m.days), "range", total(months.flatMap((m) => m.days)), true) : null}
             </tbody>
@@ -420,7 +475,7 @@ export function SetterTracker({ dateFrom, dateTo, callLogs, bookings, reschedule
                         <span>{fmtMonth(m.month)} total</span>
                       </button>
                     </td>
-                    {cells(total(m.days), "month")}
+                    {cells(total(m.days), "month", false, false, targetOfTeam(m.days))}
                   </tr>
                   {mOpen ? setterRows(m.days, "month", total(m.days)) : null}
                   {mOpen
@@ -435,7 +490,7 @@ export function SetterTracker({ dateFrom, dateTo, callLogs, bookings, reschedule
                                   <span>{fmtWeek(w[0], w[w.length - 1])}</span>
                                 </button>
                               </td>
-                              {cells(total(w), "week")}
+                              {cells(total(w), "week", false, false, targetOfTeam(w))}
                             </tr>
                             {wOpen ? setterRows(w, "week", total(w)) : null}
                             {wOpen
@@ -451,7 +506,7 @@ export function SetterTracker({ dateFrom, dateTo, callLogs, bookings, reschedule
                                     >
                                       {fmtDay(d)}
                                     </td>
-                                    {cells(daily.get(d)!, "day")}
+                                    {cells(daily.get(d)!, "day", false, false, targetOfTeam([d]))}
                                   </tr>
                                   {setterRows([d], "day", daily.get(d)!)}
                                   </Fragment>
@@ -468,6 +523,8 @@ export function SetterTracker({ dateFrom, dateTo, callLogs, bookings, reschedule
         </table>
       </div>
       <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground">
+        Red cells are under target: dials, productive hours, sets, dials and sets per hour, answer to conversation,
+        answer to set, show rate and qualified rate. Hover a cell for its target; set targets on Targets, Team KPIs.
         Hover a column for its definition. Not in the dialer, so not shown: leads allocated per setter, rostered clock on and
         off times, invalid leads / wrong numbers, direct-booking cancellation reasons (no ads yet), and the non-negotiables
         (sleep, gym). Rostered hours come from Daily inputs on the Tracker tab.

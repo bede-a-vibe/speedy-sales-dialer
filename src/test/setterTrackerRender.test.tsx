@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 
 vi.mock("@/hooks/useNewClients", () => ({ useNewClients: () => ({ data: [] }) }));
+// No saved targets: the tracker falls back to the standard ones (7 hours, 343 dials, 4.4 sets a day).
+vi.mock("@/hooks/useKpiSettings", () => ({ useTeamTargets: () => ({ data: undefined }) }));
 vi.mock("@/hooks/useFunnelTracker", () => ({
   useContactBookingHistory: () => ({ data: { history: [], contacts: new Map() } }),
   useRepCompPlans: () => ({
@@ -49,6 +51,12 @@ describe("Setters tab, All setters", () => {
     // Period total and October are closed: one line each, no setter lines under them.
     const range = screen.getByRole("button", { name: "Period total" }).closest("tr")!;
     expect(cell(range, dialsCol)).toHaveTextContent("14");
+    // 14 dials against a target of 343 a day each: the Dials cell is flagged under target, with the target on hover.
+    expect(cell(range, dialsCol)).toHaveAttribute("data-under-target", "true");
+    expect(cell(range, dialsCol).getAttribute("title")).toMatch(/^Target .*: under$/);
+    // Talk time has no target, so it is never flagged.
+    const talkCol = headers.findIndex((h) => h.textContent === "Talk time") + 1;
+    expect(cell(range, talkCol)).not.toHaveAttribute("data-under-target");
     expect(range.nextElementSibling).toBeNull();
     // The period block is its own pinned table body; the months follow in the next one.
     expect(range.parentElement).toHaveAttribute("data-period-block");
