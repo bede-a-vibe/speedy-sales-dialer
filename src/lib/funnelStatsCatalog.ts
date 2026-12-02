@@ -70,7 +70,7 @@ export const STAT_CATALOG: StatDefinition[] = [
   { id: "avg_talk_dial", label: "Avg Talk / Dial", category: "activity", raw: (m) => m.dialer.averageTalkTimePerDialSeconds, format: (m) => formatDurationSeconds(m.dialer.averageTalkTimePerDialSeconds) },
   { id: "avg_talk_pickup", label: "Avg Talk / Pickup", category: "activity", raw: (m) => m.dialer.averageTalkTimePerPickupSeconds, format: (m) => formatDurationSeconds(m.dialer.averageTalkTimePerPickupSeconds) },
 
-  // ===== Conversations (pickup → connection → quality) =====
+  // ===== Conversations (pickup → conversation of 2 min+ → quality) =====
   { id: "conversations", label: "Conversations", category: "conversations", subgroup: "Volume", subtext: "2 min+ talk time", raw: (m) => m.dialer.conversations, format: (m) => String(m.dialer.conversations) },
   { id: "dial_pickup", label: "Dial → Pickup", category: "conversations", subgroup: "Conversion %", isPercent: true, raw: (m) => m.dialer.pickUpRate, format: (m) => `${m.dialer.pickUpRate}%` },
   {
@@ -224,9 +224,9 @@ export const METRIC_FORMULAS: Record<string, string> = {
   talk_time: "Sum of Dialpad talk time across the period's dials (total call duration when talk time is missing).",
   avg_talk_dial: "Talk time ÷ dials.",
   avg_talk_pickup: "Talk time ÷ pick ups.",
-  conversations: "Dials where the rep tagged that the Connection stage was reached. Counted from the day stage tagging went live.",
+  conversations: "Calls with 2 minutes or more of talk time.",
   dial_pickup: "Pick ups ÷ dials.",
-  pickup_conversation: "Conversations ÷ pick ups, both counted only from the day stage tagging went live.",
+  pickup_conversation: "Conversations (2 minutes or more of talk time) ÷ pick ups.",
   immediate_hang_ups: "Dials where the connection exit reason is 'hung up immediately'.",
   short_hangups_15s: "Pick ups that ended in under 15 seconds.",
   short_hangups_2m: "Pick ups that ended in under 2 minutes.",
@@ -239,7 +239,7 @@ export const METRIC_FORMULAS: Record<string, string> = {
   bookings_made: "Bookings created in the period, by the date the rep booked them, not the meeting date. Includes cold-call meetings that only exist in the GHL calendar. Second meetings are counted separately.",
   second_meetings_booked: "Meetings booked in the period with a lead who had already showed at an earlier meeting. Not counted in Bookings Made.",
   same_next_day_rate: "Bookings whose meeting is the same or next day ÷ bookings made.",
-  conversation_booking: "Bookings made ÷ conversations, both since stage tagging went live.",
+  conversation_booking: "Bookings made ÷ conversations (2 minutes or more of talk time).",
   pickup_booking: "Bookings made ÷ pick ups.",
   lead_booked: "Bookings made ÷ unique leads dialled.",
   showed: "Sittings: meetings scheduled in the period that showed (closed, no close, verbal, second meeting booked, no-close follow-up, or disqualified after sitting). First and second meetings both count; a lead that met twice counts twice. For the setter's number use Showed (first meetings).",
@@ -271,8 +271,6 @@ export const METRIC_FORMULAS: Record<string, string> = {
   verbal_commitments: "Meetings logged as showed with a verbal commitment.",
   verbal_rate: "Verbal commitments ÷ pitched. The closing-side commitment rate.",
   verbal_to_close: "Leads that gave a verbal and then closed ÷ leads that gave a verbal (within the window).",
-  call_commitments: "Dials where the prospect committed on the call: tagged at the Commitment stage, or booked (a booking counts even if the stage was not ticked). Since stage tagging went live.",
-  call_commitment_rate: "Call commitments ÷ conversations. The setting-side commitment rate.",
   qualified_bookings: "Bookings marked qualified by the setter or closer.",
   disqualified_bookings: "Bookings marked not qualified.",
   qualified_coverage: "Bookings with a qualified verdict ÷ all bookings. Shows how much of the sample has been judged.",
