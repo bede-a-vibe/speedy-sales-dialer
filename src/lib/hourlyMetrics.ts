@@ -1,11 +1,12 @@
 import type { ReportCallLog, ReportBookingItem } from "./reportMetrics";
 import { ANSWERED_OUTCOMES, bucketOf, getTalkTimeSeconds, wasPitched } from "./reportMetrics";
+import { isConversation } from "./conversations";
 
 export interface HourlyRow {
   hour: number;
   dials: number;
   pickUps: number;
-  /** Calls that reached the Connection stage (call_logs.reached_connection): a conversation with the decision maker. */
+  /** Conversations: calls with 2 minutes or more of talk time. */
   connections: number;
   bookings: number;
   talkTimeSeconds: number;
@@ -79,9 +80,8 @@ export function getHourlyMetrics(
     if (ANSWERED_OUTCOMES.has(log.outcome)) {
       rows[hour].pickUps += 1;
     }
-    // This column used to be a copy of Pick Ups. It is now the Connection
-    // stage: a gatekeeper pickup is a pick-up but not a connection.
-    if (log.reached_connection === true) {
+    // A conversation: 2 minutes or more of talk time (lib/conversations).
+    if (isConversation(log)) {
       rows[hour].connections += 1;
     }
     // Credit the booking to the hour the CALL happened, not the hour the

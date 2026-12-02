@@ -2,21 +2,19 @@ import { EndToEndFunnel } from "@/components/funnel/EndToEndFunnel";
 import { AnalyticsKpiTile } from "./AnalyticsKpiTile";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { ReportMetrics } from "@/lib/reportMetrics";
-import type { FunnelMetrics } from "@/lib/funnelMetrics";
 import { useMemo, useState } from "react";
 import { getSegmentRows, SEGMENT_DIMENSIONS, type SegmentDimensionKey } from "@/lib/analyticsMetrics";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 interface Props {
   metrics: ReportMetrics;
-  funnel: FunnelMetrics;
   callLogs: any[];
   bookings: any[];
   from: string;
   to: string;
 }
 
-export function FunnelTab({ metrics, funnel, callLogs, bookings, from, to }: Props) {
+export function FunnelTab({ metrics, callLogs, bookings, from, to }: Props) {
   const [dim, setDim] = useState<SegmentDimensionKey>("industry");
   const rows = useMemo(() => getSegmentRows(callLogs, bookings, dim, from, to), [callLogs, bookings, dim, from, to]);
 
@@ -38,7 +36,7 @@ export function FunnelTab({ metrics, funnel, callLogs, bookings, from, to }: Pro
         <AnalyticsKpiTile label="Dial → Close" value={pct(closed, dial)} accent="success" sublabel={`${closed}/${dial}`} />
       </div>
 
-      <EndToEndFunnel metrics={metrics} funnel={funnel} />
+      <EndToEndFunnel metrics={metrics} />
 
       <div className="rounded-lg border border-border bg-background p-4">
         <div className="mb-3 flex items-center justify-between gap-3">

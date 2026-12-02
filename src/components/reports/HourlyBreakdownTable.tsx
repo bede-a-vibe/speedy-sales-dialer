@@ -52,7 +52,7 @@ export function HourlyBreakdownTable({ rows }: Props) {
           <TableHead className="text-right">Dials</TableHead>
           <TableHead className="text-right">Pick Ups</TableHead>
           <TableHead className="text-right">Pick Up %</TableHead>
-          <TableHead className="text-right">Connections</TableHead>
+          <TableHead className="text-right" title="Calls with 2 minutes or more of talk time">Conversations</TableHead>
           <TableHead className="text-right">Bookings</TableHead>
           <TableHead className="text-right">Talk Time</TableHead>
         </TableRow>

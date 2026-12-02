@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchProductiveHours } from "@/lib/dialpadHours";
+import { isConversation } from "@/lib/conversations";
 import { useRampBands } from "@/hooks/useKpiSettings";
 import {
   DIAGNOSTICS, bandStatus, productiveHours, rampForTenure, type DiagKey,
@@ -21,22 +22,6 @@ const ANSWERED = new Set(["booked", "not_interested", "follow_up", "dnc", "gatek
 // the showed set, and the copies drifted.
 const didShow = (row: { resolved_bucket?: string | null }) => row.resolved_bucket === "showed";
 
-
-/** Per-call stage flags: manager review overrides the AI score. */
-async function fetchStages(since: string) {
-  const [sc, rv] = await Promise.all([
-    supabase.from("call_scores").select("call_log_id, stage_problem_solution, stage_solution_commit, stage_showed_qualified, call_logs!inner(user_id)").gte("created_at", since).limit(5000),
-    supabase.from("call_reviews").select("call_log_id, stage_problem_solution, stage_solution_commit, stage_showed_qualified").gte("created_at", since).limit(5000),
-  ]);
-  const byLog = new Map<string, any>();
-  for (const r of (sc.data ?? []) as any[]) byLog.set(r.call_log_id, { ...r, user_id: r.call_logs?.user_id });
-  for (const r of (rv.data ?? []) as any[]) {
-    const b = byLog.get(r.call_log_id); if (!b) continue;
-    for (const k of STAGE_KEYS) if (r[k] != null) b[k] = r[k];
-  }
-  return [...byLog.values()];
-}
-const STAGE_KEYS = ["stage_problem_solution", "stage_solution_commit", "stage_showed_qualified"] as const;
 
 function useScorecardData(days: number) {
   return useQuery({
@@ -56,23 +41,22 @@ function useScorecardData(days: number) {
         logs.push(...(data ?? []));
         if (!data || data.length < 1000) break;
       }
-      const [profiles, appts, dp, stages] = await Promise.all([
+      const [profiles, appts, dp] = await Promise.all([
         supabase.from("profiles").select("user_id, display_name, email, created_at, is_active"),
         supabase.from("pipeline_items").select("created_by, appointment_outcome, scheduled_for, resolved_bucket")
           .eq("pipeline_type", "booked").gte("scheduled_for", since).lte("scheduled_for", new Date().toISOString()),
         fetchProductiveHours(since),
-        fetchStages(since),
       ]);
       if (profiles.error) throw profiles.error;
       if (appts.error) throw appts.error;
-      return { logs, profiles: profiles.data ?? [], appts: appts.data ?? [], dp, stages };
+      return { logs, profiles: profiles.data ?? [], appts: appts.data ?? [], dp };
     },
   });
 }
 
 interface RepRow {
   userId: string; name: string; tenureDay: number; bandLabel: string;
-  activeDays: number; estimated: boolean; stageCalls: number; hoursPerDay: number; hoursTarget: number;
+  activeDays: number; estimated: boolean; hoursPerDay: number; hoursTarget: number;
   booksPerHour: number | null; booksTarget: number | null; minToPass: number | null;
   setsPerDay: number; setsTarget: number | null;
   showRate: number | null; showTarget: number | null;
@@ -121,25 +105,20 @@ export function KpiScorecard({ userId }: { userId?: string }) {
         const k = melbourneDayKey(t);
         (perDay.get(k) ?? perDay.set(k, []).get(k)!).push(t);
         if (ANSWERED.has(l.outcome)) pickups++;
-        if ((l.dialpad_talk_time_seconds ?? 0) > 15) conv++;
+        if (isConversation(l)) conv++;
         if (l.outcome === "booked") bookings++;
       }
       const dp = data.dp.get(uid);
       let hours = 0;
       if (dp) hours = dp.hours; else for (const ts of perDay.values()) hours += productiveHours(ts);
       const activeDays = (dp ? dp.days : perDay.size) || 1;
-      const st = data.stages.filter((x: any) => x.user_id === uid);
-      const rate = (k: typeof STAGE_KEYS[number]) => {
-        const v = st.filter((x: any) => x[k] != null);
-        return v.length ? (100 * v.filter((x: any) => x[k]).length) / v.length : null;
-      };
       const mine = data.appts.filter((a: any) => a.created_by === uid && a.appointment_outcome);
       const showed = mine.filter((a: any) => didShow(a)).length;
       const decided = mine.filter((a: any) => a.appointment_outcome !== "rescheduled").length;
       out.push({
         userId: uid,
         name: p?.display_name || p?.email?.split("@")[0] || "Unknown",
-        tenureDay: day, bandLabel: band.label, activeDays, estimated: !dp, stageCalls: st.length,
+        tenureDay: day, bandLabel: band.label, activeDays, estimated: !dp,
         hoursPerDay: hours / activeDays, hoursTarget: band.hoursPerDay,
         booksPerHour: hours > 0.25 ? bookings / hours : null, booksTarget: band.booksPerHour, minToPass: band.minToPass,
         setsPerDay: bookings / activeDays, setsTarget: band.setsPerDay,
@@ -149,8 +128,6 @@ export function KpiScorecard({ userId }: { userId?: string }) {
           pickup_rate: logs.length ? (100 * pickups) / logs.length : null,
           pickup_to_conversation: pickups ? Math.min(100, (100 * conv) / pickups) : null,
           bookings_per_pickup: pickups ? (100 * bookings) / pickups : null,
-          problem_to_solution: rate("stage_problem_solution"),
-          solution_to_commitment: rate("stage_solution_commit"),
           // Qualified = showed and progressed (closed, verbal, 2nd meeting, follow-up) — not a flat "showed, no close".
           showed_to_qualified: showed ? (100 * mine.filter((a: any) => didShow(a) && a.appointment_outcome !== "showed_no_close").length) / showed : null,
         },
@@ -245,9 +222,9 @@ export function KpiScorecard({ userId }: { userId?: string }) {
                 {DIAGNOSTICS.map((d) => (
                   <tr key={d.key} className="border-b border-border/50 last:border-0">
                     <td className="py-1.5 pr-3">{d.label}<span className="block text-[10px] text-muted-foreground">{d.note}</span></td>
-                    <td className="py-1.5 pr-3 font-mono">{d.target}{d.unit}</td>
+                    <td className="py-1.5 pr-3 font-mono">{d.target == null ? "—" : `${d.target}${d.unit}`}</td>
                     <td className="py-1.5 pr-3 text-muted-foreground">
-                      {d.above != null ? `>${d.above} or ` : ""}&lt;{d.below}{d.unit}
+                      {d.below == null ? "—" : <>{d.above != null ? `>${d.above} or ` : ""}&lt;{d.below}{d.unit}</>}
                     </td>
                     {rows.map((r) => {
                       const v = r.diag[d.key] ?? null;
@@ -266,7 +243,7 @@ export function KpiScorecard({ userId }: { userId?: string }) {
             </table>
           </div>
           <p className="mt-2 text-[11px] text-muted-foreground">
-            Stage rates come from each scored call (AI-graded from the transcript; a manager review overrides it). Hours come from Dialpad call records; "estimated" means no Dialpad calls, so app dial gaps were used.
+            A conversation is a call with 2 minutes or more of talk time. Hours come from Dialpad call records; "estimated" means no Dialpad calls, so app dial gaps were used.
           </p>
         </div>
 

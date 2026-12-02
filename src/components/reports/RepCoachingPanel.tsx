@@ -1,4 +1,4 @@
-import { AlertTriangle, Lightbulb, PhoneOff, Target, TrendingDown, TrendingUp } from "lucide-react";
+import { AlertTriangle, PhoneOff, Target, TrendingDown, TrendingUp } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { formatHourLabel, type RepCoachingScorecard } from "@/lib/repCoachingMetrics";
 
@@ -35,7 +35,7 @@ function RepScorecard({
   repName: string;
   expanded: boolean;
 }) {
-  const { funnel, worstFunnelStage, topExitReason, bestPickupHours, bestBookingHours, insightLines } = scorecard;
+  const { funnel, worstFunnelStage, bestPickupHours, bestBookingHours, insightLines } = scorecard;
 
   return (
     <div className="rounded-lg border border-border bg-card p-5 space-y-5">
@@ -70,7 +70,7 @@ function RepScorecard({
           <h4 className="text-[10px] uppercase tracking-widest text-muted-foreground">Funnel Leak</h4>
         </div>
         {funnel.totalTracked === 0 ? (
-          <p className="text-xs text-muted-foreground">No funnel stages tagged yet.</p>
+          <p className="text-xs text-muted-foreground">No answered calls yet.</p>
         ) : (
           <div className="space-y-1.5">
             {funnel.stages.map((stage, i) => {
@@ -104,21 +104,6 @@ function RepScorecard({
           </div>
         )}
       </div>
-
-      {/* Top Exit Reason */}
-      {topExitReason && (
-        <div className="rounded-md border border-primary/30 bg-primary/5 p-3">
-          <div className="flex items-start gap-2">
-            <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-            <p className="text-xs text-foreground">
-              <span className="font-semibold">Biggest leak:</span> {topExitReason.topReasonLabel} —{" "}
-              <span className="text-muted-foreground">
-                {topExitReason.pctOfStageDrops}% of {topExitReason.stageLabel} drops · {topExitReason.topReasonCount} calls
-              </span>
-            </p>
-          </div>
-        </div>
-      )}
 
       {/* Timing Windows */}
       <div className="grid gap-4 md:grid-cols-2">

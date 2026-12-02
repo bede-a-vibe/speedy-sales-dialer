@@ -76,7 +76,7 @@ const COLUMNS: { key: SortKey; label: string; hint?: string; format: (r: RepPerf
   { key: "dialsPerHour", label: "Dials/Hr", format: (r) => (r.activeHours > 0 ? r.dialsPerHour.toFixed(1) : "—") },
   { key: "activeHours", label: "Active Hrs", format: (r) => (r.activeHours > 0 ? r.activeHours : "—") },
   { key: "talkTimeSeconds", label: "Talk", format: (r) => formatDurationSeconds(r.talkTimeSeconds) },
-  { key: "conversations", label: "Past intro", hint: "Answered calls that reached the decision maker. The Setter tracker counts conversations by talk time (2 min+) instead.", format: (r) => r.conversations },
+  { key: "conversations", label: "Conversations (2 min+)", hint: "Calls with 2 minutes or more of talk time: the same count as the Setter tracker.", format: (r) => r.conversations },
   { key: "bookings", label: "Sets", hint: "First meetings booked in the range. Second meetings left out.", format: (r) => r.bookings },
   { key: "showed", label: "Showed (first mtg)", hint: "First meetings this rep set that sat, by meeting day.", format: (r) => r.showed },
   { key: "closed", label: "Closed (setter)", hint: "Closes credited to whoever made the lead's first booking.", format: (r) => r.closed },

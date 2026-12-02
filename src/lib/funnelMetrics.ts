@@ -1,6 +1,5 @@
 import type { Tables } from "@/integrations/supabase/types";
-import { CONVERSATION_TAGGING_LAUNCH_DATE } from "@/data/constants";
-import { callStagesOf } from "@/lib/callStages";
+import { isConversation } from "@/lib/conversations";
 import { ANSWERED_OUTCOMES, toDateKey } from "@/lib/reportMetrics";
 
 type CallLogRow = Pick<
@@ -9,10 +8,7 @@ type CallLogRow = Pick<
   | "user_id"
   | "outcome"
   | "created_at"
-  | "reached_connection"
-  | "reached_problem_awareness"
-  | "reached_solution_awareness"
-  | "reached_commitment"
+  | "dialpad_talk_time_seconds"
   | "opener_used_id"
   | "exit_reason_connection"
   | "exit_reason_problem"
@@ -21,22 +17,19 @@ type CallLogRow = Pick<
   | "exit_reason_booking"
 >;
 
-export type FunnelStageKey =
-  | "connection"
-  | "problem_awareness"
-  | "solution_awareness"
-  | "commitment"
-  | "booked";
+/** Answered, then a conversation (2 minutes or more of talk time), then booked on the call. */
+export type FunnelStageKey = "answered" | "conversation" | "booked";
 
 export const FUNNEL_STAGE_LABELS: Record<FunnelStageKey, string> = {
-  connection: "Past intro",
-  problem_awareness: "Problem aware",
-  solution_awareness: "Solution aware",
-  commitment: "Got to the ask",
+  answered: "Answered",
+  conversation: "Conversations (2 min+)",
   booked: "Booked on the call",
 };
 
-// ========== NEPQ-aligned per-stage exit reasons ==========
+// ========== Exit reasons (historical) ==========
+// Reps picked these per stage in the dialer until 2 Dec 2026. The picker is
+// gone; the labels stay so older calls still read properly.
+
 
 export type ExitStageKey =
   | "connection"
@@ -113,16 +106,6 @@ export function getExitReasonLabel(stage: ExitStageKey, value: string | null | u
   return opt?.label ?? value;
 }
 
-const EXIT_STAGE_TO_COLUMN: Record<ExitStageKey, keyof Pick<CallLogRow,
-  "exit_reason_connection" | "exit_reason_problem" | "exit_reason_solution" | "exit_reason_commitment" | "exit_reason_booking"
->> = {
-  connection: "exit_reason_connection",
-  problem: "exit_reason_problem",
-  solution: "exit_reason_solution",
-  commitment: "exit_reason_commitment",
-  booking: "exit_reason_booking",
-};
-
 export interface FunnelStageMetric {
   key: FunnelStageKey;
   label: string;
@@ -133,13 +116,9 @@ export interface FunnelStageMetric {
 
 export interface FunnelMetrics {
   stages: FunnelStageMetric[];
+  /** Answered calls: the top of the funnel. */
   totalTracked: number;
-  bookedWithoutFunnelTags: number;
   totalBooked: number;
-  /** True when the input includes any logs from before the tagging launch date. */
-  scoped: boolean;
-  /** Launch date (YYYY-MM-DD) of the conversation-tagging system. */
-  launchDate: string;
 }
 
 function dateInRange(iso: string, from?: string, to?: string) {
@@ -164,52 +143,31 @@ export function filterFunnelLogs(
 }
 
 export function computeFunnel(logs: CallLogRow[]): FunnelMetrics {
-  // reached_* columns only have meaningful values from the launch date onward;
-  // any earlier row defaults to false. Clamp stage counts so the funnel doesn't
-  // collapse when the date range includes pre-launch dates.
-  const launchDate = CONVERSATION_TAGGING_LAUNCH_DATE;
-  // Answered calls only, so the stages match the Setters tab: an unanswered call
-  // can't have reached the decision maker, whatever got ticked.
-  const eligible = logs.filter((l) => toDateKey(l.created_at) >= launchDate && ANSWERED_OUTCOMES.has(l.outcome as never));
-  const scoped = eligible.length !== logs.length;
-  const totalBooked = logs.filter((l) => l.outcome === "booked").length;
-  // Every booking passed through every earlier stage, and a later stage implies
-  // the earlier ones, call by call (callStagesOf), so the stages always step
-  // down and match the Setters tab. Bookings with no stage ticks still count.
-  let connection = 0, problem = 0, solution = 0, commitment = 0, booked = 0, untagged = 0;
-  for (const l of eligible) {
-    const st = callStagesOf(l);
-    if (st.intro) connection += 1;
-    if (st.problem) problem += 1;
-    if (st.solution) solution += 1;
-    if (st.ask) commitment += 1;
-    if (st.booked) {
-      booked += 1;
-      if (!l.reached_connection) untagged += 1;
-    }
+  let answered = 0, conversations = 0, booked = 0;
+  for (const l of logs) {
+    if (ANSWERED_OUTCOMES.has(l.outcome as never)) answered += 1;
+    if (isConversation(l)) conversations += 1;
+    if (l.outcome === "booked") booked += 1;
   }
-  const bookedWithoutFunnelTags = totalBooked - booked + untagged;
-
-  const top = connection || 1;
+  const top = answered || 1;
+  const pctOfTop = (n: number) => Math.round((n / top) * 100);
+  // A booking on a call under 2 minutes is rare but possible, so a drop never goes negative.
+  const drop = (prev: number, n: number) => (prev ? Math.max(0, Math.round(((prev - n) / prev) * 100)) : 0);
   const stages: FunnelStageMetric[] = [
-    { key: "connection", label: FUNNEL_STAGE_LABELS.connection, count: connection, pctOfTop: 100, dropFromPrev: 0 },
-    { key: "problem_awareness", label: FUNNEL_STAGE_LABELS.problem_awareness, count: problem, pctOfTop: Math.round((problem / top) * 100), dropFromPrev: connection ? Math.round(((connection - problem) / connection) * 100) : 0 },
-    { key: "solution_awareness", label: FUNNEL_STAGE_LABELS.solution_awareness, count: solution, pctOfTop: Math.round((solution / top) * 100), dropFromPrev: problem ? Math.round(((problem - solution) / problem) * 100) : 0 },
-    { key: "commitment", label: FUNNEL_STAGE_LABELS.commitment, count: commitment, pctOfTop: Math.round((commitment / top) * 100), dropFromPrev: solution ? Math.round(((solution - commitment) / solution) * 100) : 0 },
-    { key: "booked", label: FUNNEL_STAGE_LABELS.booked, count: booked, pctOfTop: Math.round((booked / top) * 100), dropFromPrev: commitment ? Math.round(((commitment - booked) / commitment) * 100) : 0 },
+    { key: "answered", label: FUNNEL_STAGE_LABELS.answered, count: answered, pctOfTop: 100, dropFromPrev: 0 },
+    { key: "conversation", label: FUNNEL_STAGE_LABELS.conversation, count: conversations, pctOfTop: pctOfTop(conversations), dropFromPrev: drop(answered, conversations) },
+    { key: "booked", label: FUNNEL_STAGE_LABELS.booked, count: booked, pctOfTop: pctOfTop(booked), dropFromPrev: drop(conversations, booked) },
   ];
-
-  return { stages, totalTracked: connection, bookedWithoutFunnelTags, totalBooked, scoped, launchDate };
+  return { stages, totalTracked: answered, totalBooked: booked };
 }
 
 export interface OpenerMetric {
   openerId: string;
   used: number;
-  connections: number;
-  problemReached: number;
+  conversations: number;
   bookings: number;
-  connectToProblemPct: number;
-  problemToBookingPct: number;
+  usedToConversationPct: number;
+  conversationToBookingPct: number;
   overallPct: number;
 }
 
@@ -228,86 +186,18 @@ export function computeOpenerMetrics(
   const out: Array<OpenerMetric & { name: string }> = [];
   for (const [openerId, group] of grouped) {
     const used = group.length;
-    const connections = group.filter((l) => l.reached_connection).length;
-    const problemReached = group.filter((l) => l.reached_problem_awareness).length;
+    const conversations = group.filter(isConversation).length;
     const bookings = group.filter((l) => l.outcome === "booked").length;
     out.push({
       openerId,
       name: openerNames.get(openerId) ?? "Unknown opener",
       used,
-      connections,
-      problemReached,
+      conversations,
       bookings,
-      connectToProblemPct: connections ? Math.round((problemReached / connections) * 100) : 0,
-      problemToBookingPct: problemReached ? Math.round((bookings / problemReached) * 100) : 0,
+      usedToConversationPct: used ? Math.round((conversations / used) * 100) : 0,
+      conversationToBookingPct: conversations ? Math.round((bookings / conversations) * 100) : 0,
       overallPct: used ? Math.round((bookings / used) * 100) : 0,
     });
   }
   return out.sort((a, b) => b.used - a.used);
-}
-
-export interface StageExitBreakdown {
-  stage: ExitStageKey;
-  stageLabel: string;
-  totalLost: number;
-  reasons: Array<{ value: string; label: string; count: number; pct: number }>;
-}
-
-export function computeStageExitBreakdowns(logs: CallLogRow[]): StageExitBreakdown[] {
-  const stages: ExitStageKey[] = ["connection", "problem", "solution", "commitment", "booking"];
-  return stages.map((stage) => {
-    const column = EXIT_STAGE_TO_COLUMN[stage];
-    const counts = new Map<string, number>();
-    let totalWithReason = 0;
-    for (const l of logs) {
-      const v = l[column] as string | null | undefined;
-      if (!v) continue;
-      counts.set(v, (counts.get(v) ?? 0) + 1);
-      totalWithReason += 1;
-    }
-    const reasons = STAGE_EXIT_REASONS[stage]
-      .map((opt) => ({
-        value: opt.value,
-        label: opt.label,
-        count: counts.get(opt.value) ?? 0,
-        pct: totalWithReason ? Math.round(((counts.get(opt.value) ?? 0) / totalWithReason) * 100) : 0,
-      }))
-      .sort((a, b) => b.count - a.count);
-    return {
-      stage,
-      stageLabel: EXIT_STAGE_LABELS[stage],
-      totalLost: totalWithReason,
-      reasons,
-    };
-  });
-}
-
-export interface CoachingCue {
-  stage: ExitStageKey;
-  stageLabel: string;
-  topReasonValue: string;
-  topReasonLabel: string;
-  topReasonCount: number;
-  pctOfStageDrops: number;
-}
-
-/**
- * Surfaces the single biggest leak: the stage with the most tagged exit reasons,
- * and within that stage, the dominant reason.
- */
-export function computeTopCoachingCue(logs: CallLogRow[]): CoachingCue | null {
-  const breakdowns = computeStageExitBreakdowns(logs);
-  const worst = breakdowns
-    .filter((b) => b.totalLost > 0 && b.reasons[0]?.count > 0)
-    .sort((a, b) => b.totalLost - a.totalLost)[0];
-  if (!worst) return null;
-  const top = worst.reasons[0];
-  return {
-    stage: worst.stage,
-    stageLabel: worst.stageLabel,
-    topReasonValue: top.value,
-    topReasonLabel: top.label,
-    topReasonCount: top.count,
-    pctOfStageDrops: top.pct,
-  };
 }

@@ -39,7 +39,7 @@ export function FunnelDeepDives({ dateFrom, dateTo, metrics, callLogs, activeRep
     <div className="mx-auto max-w-6xl space-y-5">
       <ReportSection
         title="Conversation Funnel"
-        description={`Manual cold-call funnel tagged by reps — where conversations break down${activeRepId ? ` for ${selectedRepLabel}` : " across the team"}.`}
+        description={`Answered calls, conversations (2 min+ talk time) and bookings${activeRepId ? ` for ${selectedRepLabel}` : " across the team"}.`}
         collapsible
         defaultOpen={false}
       >
@@ -48,8 +48,6 @@ export function FunnelDeepDives({ dateFrom, dateTo, metrics, callLogs, activeRep
           from={dateFrom}
           to={dateTo}
           repUserId={activeRepId}
-          repLabel={activeRepId ? selectedRepLabel : undefined}
-          repNameMap={repNameMap}
         />
       </ReportSection>
 

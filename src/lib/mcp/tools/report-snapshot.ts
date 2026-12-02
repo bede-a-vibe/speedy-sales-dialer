@@ -2,6 +2,7 @@ import { defineTool } from "@lovable.dev/mcp-js";
 import { z } from "zod";
 import { supabaseForUser } from "../supabase";
 import { failure, json, requireUser, unauthenticated } from "../result";
+import { CONVERSATION_MIN_TALK_SECONDS } from "../../conversations";
 
 /** UTC offset (hours) for Australia/Melbourne on a given UTC instant — handles AEST/AEDT. */
 function melbourneOffsetHours(at: Date): number {
@@ -49,10 +50,6 @@ type RawLog = {
   user_id: string;
   outcome: string;
   dialpad_talk_time_seconds: number | null;
-  reached_connection: boolean;
-  reached_problem_awareness: boolean;
-  reached_solution_awareness: boolean;
-  reached_commitment: boolean;
   follow_up_date: string | null;
 };
 
@@ -60,18 +57,12 @@ function summarise(logs: RawLog[]) {
   const byOutcome: Record<string, number> = {};
   let talkSeconds = 0;
   let conversations = 0;
-  let problem = 0;
-  let solution = 0;
-  let commitment = 0;
   let followUpsSet = 0;
   let bookings = 0;
   for (const l of logs) {
     byOutcome[l.outcome] = (byOutcome[l.outcome] ?? 0) + 1;
     talkSeconds += l.dialpad_talk_time_seconds ?? 0;
-    if (l.reached_connection) conversations += 1;
-    if (l.reached_problem_awareness) problem += 1;
-    if (l.reached_solution_awareness) solution += 1;
-    if (l.reached_commitment) commitment += 1;
+    if ((l.dialpad_talk_time_seconds ?? 0) >= CONVERSATION_MIN_TALK_SECONDS) conversations += 1;
     if (l.follow_up_date) followUpsSet += 1;
     if (l.outcome === "booked") bookings += 1;
   }
@@ -84,10 +75,7 @@ function summarise(logs: RawLog[]) {
     talk_minutes: Math.round(talkSeconds / 60),
     follow_ups_set: followUpsSet,
     funnel: {
-      connection: conversations,
-      problem_awareness: problem,
-      solution_awareness: solution,
-      commitment,
+      conversations_2min_plus: conversations,
       booked: bookings,
     },
     by_outcome: byOutcome,
@@ -95,7 +83,7 @@ function summarise(logs: RawLog[]) {
 }
 
 const SELECT =
-  "user_id, outcome, dialpad_talk_time_seconds, reached_connection, reached_problem_awareness, reached_solution_awareness, reached_commitment, follow_up_date";
+  "user_id, outcome, dialpad_talk_time_seconds, follow_up_date";
 
 export default defineTool({
   name: "report_snapshot",

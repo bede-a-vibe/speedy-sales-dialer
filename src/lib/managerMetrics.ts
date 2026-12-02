@@ -1,4 +1,5 @@
 import { ANSWERED_OUTCOMES, getReportMetrics, type ReportBookingItem, type ReportCallLog } from "@/lib/reportMetrics";
+import { isConversation } from "@/lib/conversations";
 
 const DAY = 86_400_000;
 
@@ -20,7 +21,7 @@ export function statsFor(logs: ReportCallLog[], userId: string | null, fromMs: n
     s.dials += 1;
     if (ANSWERED_OUTCOMES.has(l.outcome)) s.pickups += 1;
     // Real talk time only: total duration counts ringing.
-    if ((l.dialpad_talk_time_seconds ?? 0) >= 120) s.conv2 += 1;
+    if (isConversation(l)) s.conv2 += 1;
     if (l.outcome === "booked") s.bookings += 1;
   }
   return s;

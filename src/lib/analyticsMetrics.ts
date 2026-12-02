@@ -1,10 +1,9 @@
 import type { Tables } from "@/integrations/supabase/types";
 import { ANSWERED_OUTCOMES, getTalkTimeSeconds, bucketOf, type ReportBookingItem } from "@/lib/reportMetrics";
-import { callStagesOf } from "@/lib/callStages";
+import { isConversation } from "@/lib/conversations";
 
-/** A conversation past the intro, as on the Setters tab: an answered call that reached the intro stage. */
-const pastIntro = (l: { outcome: string | null; reached_connection?: boolean | null; reached_problem_awareness?: boolean | null; reached_solution_awareness?: boolean | null; reached_commitment?: boolean | null }) =>
-  ANSWERED_OUTCOMES.has(l.outcome as never) && callStagesOf(l).intro;
+/** A conversation: 2 minutes or more of talk time, the same cut as the Setter tracker. */
+const pastIntro = isConversation;
 
 type CallLogRow = Pick<
   Tables<"call_logs">,

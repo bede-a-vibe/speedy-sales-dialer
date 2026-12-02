@@ -1,5 +1,5 @@
 import type { Tables } from "@/integrations/supabase/types";
-import { CONVERSATION_TAGGING_LAUNCH_DATE } from "@/data/constants";
+import { isConversation } from "@/lib/conversations";
 import { isOurReschedule, isProspectReschedule } from "@/lib/appointments";
 
 export type ReportCallLog = Pick<
@@ -221,25 +221,8 @@ export interface ReportMetrics {
     callBacks: number;
     pickUpToFollowUpRate: number;
     conversations: number;
-    /** Calls that reached the Commitment stage: tagged as such, or booked (a booking is a commitment). Since tagging launch. */
-    commitments: number;
-    /** commitments / conversations — the setting-side commitment rate. */
-    commitmentRate: number;
-    /** Pickups on/after the conversation-tagging launch date. Use as the
-     *  denominator for Pickup → Conversation so it stays apples-to-apples
-     *  with `conversations` (which is also clipped to launch). */
-    pickUpsSinceLaunch: number;
-    /**
-     * Bookings made / Conversations.
-     * `null` when the selected date range ends before the conversation-tagging
-     * launch date (no eligible data) — UI should render "—".
-     */
-    conversationToBookingRate: number | null;
-    /** True when the selected range starts before the tagging launch date,
-     *  so the UI can show a "Since {date}" footnote on conversation-derived tiles. */
-    conversationMetricsScoped: boolean;
-    /** ISO date (YYYY-MM-DD) of when conversation-progress tagging went live. */
-    conversationTaggingLaunchDate: string;
+    /** Bookings made / conversations. */
+    conversationToBookingRate: number;
     totalTalkTimeSeconds: number;
     averageTalkTimePerDialSeconds: number;
     averageTalkTimePerPickupSeconds: number;
@@ -703,33 +686,9 @@ export function getReportMetrics({
   const pickUps = filteredCallLogs.filter((log) => ANSWERED_OUTCOMES.has(log.outcome)).length;
   const callBacks = outcomeCounts.follow_up;
 
-  // Conversations = calls where the rep reached at least the Connection stage.
-  // This is the truest "talked to a human" metric for cold-calling skill analysis.
-  // Clipped to on/after CONVERSATION_TAGGING_LAUNCH_DATE because the
-  // reached_connection column defaults to false for older rows and would
-  // otherwise pollute the denominator.
-  const launchDate = CONVERSATION_TAGGING_LAUNCH_DATE;
-  const conversations = filteredCallLogs.filter(
-    (log) => log.reached_connection === true && toDateKey(log.created_at) >= launchDate,
-  ).length;
-  // A booked call is a commitment whether or not the rep ticked the stage
-  // (reps under-tag: Ben had 8 ticks against 73 bookings), so booked floors it.
-  const commitments = filteredCallLogs.filter(
-    (log) => (log.reached_commitment === true || log.outcome === "booked") && toDateKey(log.created_at) >= launchDate,
-  ).length;
-  const pickUpsSinceLaunch = filteredCallLogs.filter(
-    (log) => ANSWERED_OUTCOMES.has(log.outcome) && toDateKey(log.created_at) >= launchDate,
-  ).length;
-  // For the conversation→booking rate, scope BOTH sides to on/after launch
-  // so we don't divide weeks of bookings by days of conversations.
-  const bookingsForConversationRate = firstMeetingBookings.filter(
-    (item) => toDateKey(item.created_at) >= launchDate,
-  );
-  const rangeStartsBeforeLaunch = !from || from < launchDate;
-  const rangeEndsBeforeLaunch = !!to && to < launchDate;
-  const conversationToBookingRate: number | null = rangeEndsBeforeLaunch
-    ? null
-    : toPercent(bookingsForConversationRate.length, conversations);
+  // Conversations = calls with 2 minutes or more of talk time (lib/conversations).
+  const conversations = filteredCallLogs.filter(isConversation).length;
+  const conversationToBookingRate = toPercent(firstMeetingBookings.length, conversations);
 
   const repIds = Array.from(
     new Set(
@@ -926,12 +885,7 @@ export function getReportMetrics({
       callBacks,
       pickUpToFollowUpRate: toPercent(callBacks, pickUps),
       conversations,
-      commitments,
-      commitmentRate: toPercent(commitments, conversations),
-      pickUpsSinceLaunch,
       conversationToBookingRate,
-      conversationMetricsScoped: rangeStartsBeforeLaunch,
-      conversationTaggingLaunchDate: launchDate,
       totalTalkTimeSeconds,
       averageTalkTimePerDialSeconds: filteredCallLogs.length > 0 ? Math.round(totalTalkTimeSeconds / filteredCallLogs.length) : 0,
       averageTalkTimePerPickupSeconds: pickUps > 0 ? Math.round(totalTalkTimeSeconds / pickUps) : 0,

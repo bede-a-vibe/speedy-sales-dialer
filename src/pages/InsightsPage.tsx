@@ -10,7 +10,6 @@ import { useCallLogsByDateRange } from "@/hooks/useCallLogs";
 import { useContactAttemptCounts } from "@/hooks/useContactAttemptCounts";
 import { useBookedAppointmentsByDateRange, useRescheduleSlotsByDateRange, useSalesReps } from "@/hooks/usePipelineItems";
 import { getReportMetrics, shiftDateKey, todayDateKey } from "@/lib/reportMetrics";
-import { computeFunnel, filterFunnelLogs } from "@/lib/funnelMetrics";
 import { InsightsOverview } from "@/components/insights/InsightsOverview";
 import { InsightsTeam } from "@/components/insights/InsightsTeam";
 import { InsightsTiming } from "@/components/insights/InsightsTiming";
@@ -164,11 +163,6 @@ export default function InsightsPage({ defaultTab = "overview" }: InsightsPagePr
     () => getReportMetrics({ callLogs, bookedItems: bookings, rescheduleSlots, from: dateFrom, to: dateTo }),
     [bookings, callLogs, dateFrom, dateTo, rescheduleSlots],
   );
-  const funnel = useMemo(() => {
-    const filtered = filterFunnelLogs(callLogs as never, { from: dateFrom, to: dateTo, repUserId: activeRepId });
-    return computeFunnel(filtered);
-  }, [callLogs, dateFrom, dateTo, activeRepId]);
-
   return (
     <AppLayout title={activeTab === "setters" ? SETTER_TITLES[setterView] : TITLES[activeTab]}>
       <div className="mx-auto max-w-7xl space-y-4">
@@ -207,7 +201,6 @@ export default function InsightsPage({ defaultTab = "overview" }: InsightsPagePr
               dateFrom={dateFrom}
               dateTo={dateTo}
               metrics={metrics}
-              funnel={funnel}
               selectedRepLabel={activeRepId ? selectedRepLabel : undefined}
               wins={activeRepId ? null : winsAll}
             />

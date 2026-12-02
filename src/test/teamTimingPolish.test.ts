@@ -22,17 +22,17 @@ describe("Team and Timing polish", () => {
     expect(blockerTheme("Wants to wait until after Christmas")).toBe("Wants to wait until after Christmas");
   });
 
-  it("counts stages on answered calls only, with the Setter tracker's labels", () => {
+  it("funnel is answered, conversations of 2 min+, booked: stage ticks count for nothing", () => {
     const f = computeFunnel([
-      call({ outcome: "no_answer", reached_connection: true }), // ticked but not answered: not counted
-      call({ reached_connection: true }),
-      call({ outcome: "booked" }),
+      call({ outcome: "no_answer", reached_connection: true }), // ticked, not answered, no talk time
+      call({ outcome: "not_interested", reached_connection: true, dialpad_talk_time_seconds: 119 }), // answered, short
+      call({ outcome: "follow_up", dialpad_talk_time_seconds: 120 }), // answered, a conversation
+      call({ outcome: "booked", dialpad_talk_time_seconds: 600 }),
     ] as never);
-    expect(f.stages.map((s) => s.label)).toEqual([
-      FUNNEL_STAGE_LABELS.connection, FUNNEL_STAGE_LABELS.problem_awareness, FUNNEL_STAGE_LABELS.solution_awareness, FUNNEL_STAGE_LABELS.commitment, FUNNEL_STAGE_LABELS.booked,
-    ]);
-    expect(FUNNEL_STAGE_LABELS.connection).toBe("Past intro");
-    expect(f.stages.map((s) => s.count)).toEqual([2, 1, 1, 1, 1]);
+    expect(f.stages.map((s) => s.label)).toEqual([FUNNEL_STAGE_LABELS.answered, FUNNEL_STAGE_LABELS.conversation, FUNNEL_STAGE_LABELS.booked]);
+    expect(FUNNEL_STAGE_LABELS.conversation).toBe("Conversations (2 min+)");
+    expect(f.stages.map((s) => s.count)).toEqual([3, 2, 1]);
+    expect(f.stages.map((s) => s.dropFromPrev)).toEqual([0, 33, 50]);
   });
 
   it("only calls an hour a best hour with 30+ dials", () => {

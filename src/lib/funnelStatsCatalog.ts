@@ -1,6 +1,5 @@
 import type { ReportMetrics } from "@/lib/reportMetrics";
 import { formatDurationSeconds } from "@/lib/duration";
-import { CONVERSATION_TAGGING_LAUNCH_LABEL } from "@/data/constants";
 
 export type StatCategory = "activity" | "conversations" | "outcomes" | "bookings" | "closing";
 
@@ -72,7 +71,7 @@ export const STAT_CATALOG: StatDefinition[] = [
   { id: "avg_talk_pickup", label: "Avg Talk / Pickup", category: "activity", raw: (m) => m.dialer.averageTalkTimePerPickupSeconds, format: (m) => formatDurationSeconds(m.dialer.averageTalkTimePerPickupSeconds) },
 
   // ===== Conversations (pickup → connection → quality) =====
-  { id: "conversations", label: "Conversations", category: "conversations", subgroup: "Volume", subtext: "reached connection", raw: (m) => m.dialer.conversations, format: (m) => String(m.dialer.conversations) },
+  { id: "conversations", label: "Conversations", category: "conversations", subgroup: "Volume", subtext: "2 min+ talk time", raw: (m) => m.dialer.conversations, format: (m) => String(m.dialer.conversations) },
   { id: "dial_pickup", label: "Dial → Pickup", category: "conversations", subgroup: "Conversion %", isPercent: true, raw: (m) => m.dialer.pickUpRate, format: (m) => `${m.dialer.pickUpRate}%` },
   {
     id: "pickup_conversation",
@@ -80,18 +79,10 @@ export const STAT_CATALOG: StatDefinition[] = [
     category: "conversations",
     subgroup: "Conversion %",
     isPercent: true,
-    subtext: `since ${CONVERSATION_TAGGING_LAUNCH_LABEL}`,
-    raw: (m) =>
-      m.dialer.conversationToBookingRate === null
-        ? 0
-        : pct(m.dialer.conversations, m.dialer.pickUpsSinceLaunch),
-    format: (m) =>
-      m.dialer.conversationToBookingRate === null
-        ? "—"
-        : `${pct(m.dialer.conversations, m.dialer.pickUpsSinceLaunch)}%`,
+    subtext: "conversations (2 min+) ÷ pick ups",
+    raw: (m) => pct(m.dialer.conversations, m.dialer.pickUps),
+    format: (m) => `${pct(m.dialer.conversations, m.dialer.pickUps)}%`,
   },
-  { id: "call_commitments", label: "Call Commitments", category: "conversations", subgroup: "Volume", subtext: "reached the commitment stage", raw: (m) => m.dialer.commitments, format: (m) => String(m.dialer.commitments) },
-  { id: "call_commitment_rate", label: "Call Commitment Rate", category: "conversations", subgroup: "Conversion %", isPercent: true, subtext: "commitments / conversations", raw: (m) => m.dialer.commitmentRate, format: (m) => `${m.dialer.commitmentRate}%` },
   { id: "immediate_hang_ups", label: "Immediate Hang-Ups", category: "conversations", subgroup: "Quality", raw: (m) => m.dialer.immediateHangUps, format: (m) => String(m.dialer.immediateHangUps) },
   { id: "short_hangups_15s", label: "Short Hangups <15s", category: "conversations", subgroup: "Quality", raw: (m) => m.outboundDiagnostic.shortHangupsUnder15s, format: (m) => String(m.outboundDiagnostic.shortHangupsUnder15s) },
   { id: "short_hangups_2m", label: "Short Hangups <2m", category: "conversations", subgroup: "Quality", raw: (m) => m.outboundDiagnostic.shortHangupsUnder2m, format: (m) => String(m.outboundDiagnostic.shortHangupsUnder2m) },
@@ -139,12 +130,9 @@ export const STAT_CATALOG: StatDefinition[] = [
     category: "bookings",
     subgroup: "Conversion %",
     isPercent: true,
-    subtext: `since ${CONVERSATION_TAGGING_LAUNCH_LABEL}`,
-    raw: (m) => m.dialer.conversationToBookingRate ?? 0,
-    format: (m) =>
-      m.dialer.conversationToBookingRate === null
-        ? "—"
-        : `${m.dialer.conversationToBookingRate}%`,
+    subtext: "bookings ÷ conversations (2 min+)",
+    raw: (m) => m.dialer.conversationToBookingRate,
+    format: (m) => `${m.dialer.conversationToBookingRate}%`,
   },
   {
     id: "pickup_booking",

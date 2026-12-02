@@ -129,8 +129,8 @@ const DIALER_COACH_STEPS: CoachStep[] = [
   },
   {
     target: "log-call-panel",
-    title: "6. Tag the conversation depth",
-    body: "When you reach a person, mark how far the conversation got: Connection, Problem Awareness, Solution Awareness, Commitment. This drives the call-funnel metrics on the Reports page.",
+    title: "6. Tag a hang-up or a dropped line",
+    body: "If they hang up at the opener, or the line drops, tag it here. You do not tick stages any more: a conversation is counted on its own when the call runs 2 minutes or more.",
     placement: "left",
   },
   {

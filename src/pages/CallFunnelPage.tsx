@@ -12,7 +12,7 @@ import { useContactAttemptCounts } from "@/hooks/useContactAttemptCounts";
 import { useBookedAppointmentsByDateRange, useRescheduleSlotsByDateRange, useSalesReps } from "@/hooks/usePipelineItems";
 import { filterBookingsBySource } from "@/lib/sourceFunnelTotals";
 import { getReportMetrics, shiftDateKey, todayDateKey } from "@/lib/reportMetrics";
-import { computeFunnel, computeStageExitBreakdowns, filterFunnelLogs } from "@/lib/funnelMetrics";
+import { filterFunnelLogs } from "@/lib/funnelMetrics";
 import { EndToEndFunnel } from "@/components/funnel/EndToEndFunnel";
 import { ConversionRateStrip } from "@/components/funnel/ConversionRateStrip";
 import {
@@ -23,7 +23,6 @@ import {
 } from "@/components/funnel/CustomStatGrid";
 import { MetricTrendChart } from "@/components/funnel/MetricTrendChart";
 import { useFunnelMetricSelection } from "@/hooks/useFunnelMetricSelection";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
   BREAKDOWN_DIMENSIONS,
   buildBreakdownGroups,
@@ -166,8 +165,6 @@ export function CallFunnelBody({ controlled }: CallFunnelBodyProps = {}) {
     [callLogs, dateFrom, dateTo, activeRepId],
   );
 
-  const funnel = useMemo(() => computeFunnel(filteredLogs), [filteredLogs]);
-  const stageBreakdowns = useMemo(() => computeStageExitBreakdowns(filteredLogs), [filteredLogs]);
 
   const { selectedIds, toggle, remove, setAll, reset } = useFunnelMetricSelection();
 
@@ -372,7 +369,7 @@ export function CallFunnelBody({ controlled }: CallFunnelBodyProps = {}) {
           />
         </div>
 
-        <EndToEndFunnel metrics={metrics} funnel={funnel} wins={controlled?.wins} />
+        <EndToEndFunnel metrics={metrics} wins={controlled?.wins} />
 
         <ConversionRateStrip metrics={metrics} />
 
@@ -441,51 +438,6 @@ export function CallFunnelBody({ controlled }: CallFunnelBodyProps = {}) {
             />
           </ReportSection>
         ) : null}
-
-        <ReportSection
-          title="Stage Drop-Off Reasons"
-          description="For each funnel stage, the top NEPQ-tagged reasons calls were lost. Use this to prioritize coaching."
-          collapsible
-          defaultOpen={false}
-        >
-          <div className="grid gap-4 lg:grid-cols-2">
-            {stageBreakdowns.map((b) => {
-              const topReasons = b.reasons.filter((r) => r.count > 0).slice(0, 3);
-              return (
-                <div key={b.stage} className="rounded-lg border border-border bg-background p-4">
-                  <div className="flex items-baseline justify-between">
-                    <h4 className="text-sm font-semibold text-foreground">{b.stageLabel}</h4>
-                    <span className="font-mono text-xs text-muted-foreground">{b.totalLost} tagged</span>
-                  </div>
-                  <div className="mt-3">
-                    {topReasons.length === 0 ? (
-                      <p className="text-xs text-muted-foreground">No exit reasons tagged at this stage yet.</p>
-                    ) : (
-                      <Table>
-                        <TableHeader>
-                          <TableRow>
-                            <TableHead>Reason</TableHead>
-                            <TableHead className="text-right">Count</TableHead>
-                            <TableHead className="text-right">%</TableHead>
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {topReasons.map((r) => (
-                            <TableRow key={r.value}>
-                              <TableCell className="text-sm">{r.label}</TableCell>
-                              <TableCell className="text-right font-mono">{r.count}</TableCell>
-                              <TableCell className="text-right font-mono">{r.pct}%</TableCell>
-                            </TableRow>
-                          ))}
-                        </TableBody>
-                      </Table>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </ReportSection>
       </div>
 
       <SegmentEditorDialog

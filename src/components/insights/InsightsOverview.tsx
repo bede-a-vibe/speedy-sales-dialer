@@ -8,13 +8,11 @@ import { ClientRevenueSummary } from "@/components/insights/ClientRevenueSummary
 import { DialEconomicsCard } from "@/components/insights/DialEconomicsCard";
 import { InsightsSources } from "@/components/insights/InsightsSources";
 import type { ReportMetrics } from "@/lib/reportMetrics";
-import type { FunnelMetrics } from "@/lib/funnelMetrics";
 
 interface Props {
   dateFrom: string;
   dateTo: string;
   metrics: ReportMetrics;
-  funnel: FunnelMetrics;
   selectedRepLabel?: string;
   /** New clients (revenue records) for the Closed stage. */
   wins?: { count: number } | null;
@@ -26,7 +24,7 @@ interface Props {
  * then every lead source side by side at the bottom.
  * Deep dives live on the other tabs.
  */
-export function InsightsOverview({ dateFrom, dateTo, metrics, funnel, selectedRepLabel, wins }: Props) {
+export function InsightsOverview({ dateFrom, dateTo, metrics, selectedRepLabel, wins }: Props) {
   return (
     <div className="space-y-5">
       {selectedRepLabel ? (
@@ -44,7 +42,7 @@ export function InsightsOverview({ dateFrom, dateTo, metrics, funnel, selectedRe
         title="End-to-End Funnel"
         description="Dial → conversation → booking from cold calling; Showed and Closed count meetings from every source. Pick a lead source on the Funnel tab to narrow it."
       >
-        <EndToEndFunnel metrics={metrics} funnel={funnel} wins={wins} />
+        <EndToEndFunnel metrics={metrics} wins={wins} />
       </ReportSection>
 
       <ReportSection
