@@ -47,8 +47,9 @@ describe("setter tracker", () => {
     expect(d10.dials).toBe(3);
     expect(d10.leads.size).toBe(3);
     expect(d10.answers).toBe(3);
-    expect(d10.convos).toBe(2);
-    expect(d10.qualified).toBe(1);
+    // Only the 400-second booked call ran 2 minutes or more.
+    expect(d10.convos).toBe(1);
+    expect(d10.notInterested).toBe(1);
     expect(d10.hangups).toBe(1);
     expect(d10.fdqs).toBe(1);
     expect(d10.bookedCalls).toBe(1);
@@ -102,20 +103,14 @@ describe("setter tracker: hours on the phones", () => {
   });
 });
 
-describe("setter tracker: call stages, tiers, talk per set", () => {
-  it("makes the stages add up call by call: a booked call reached them all, a later stage implies the earlier ones", async () => {
-    const { callStagesOf } = await import("@/lib/callStages");
-    expect(callStagesOf({ outcome: "booked" })).toEqual({ intro: true, problem: true, solution: true, ask: true, booked: true });
-    expect(callStagesOf({ outcome: "not_interested", reached_solution_awareness: true })).toEqual({ intro: true, problem: true, solution: true, ask: false, booked: false });
-    expect(callStagesOf({ outcome: "not_interested", reached_connection: true })).toEqual({ intro: true, problem: false, solution: false, ask: false, booked: false });
-  });
-
-  it("stage counts step down, tier sets split, and talk time per set uses all talk", () => {
+describe("setter tracker: conversations, outcomes, tiers, talk per set", () => {
+  it("counts a conversation at 2 minutes of talk time, whatever stage was ticked", () => {
     const logs = [
       call({ contact_id: "a", outcome: "booked", dialpad_talk_time_seconds: 600 }), // no ticks at all
       call({ contact_id: "b", outcome: "not_interested", dialpad_talk_time_seconds: 120, reached_connection: true, reached_problem_awareness: true }),
       call({ contact_id: "c", outcome: "follow_up", dialpad_talk_time_seconds: 180, reached_commitment: true }),
       call({ contact_id: "d", outcome: "no_answer", dialpad_talk_time_seconds: 0 }),
+      call({ contact_id: "e", outcome: "follow_up", dialpad_talk_time_seconds: 119, reached_connection: true, reached_commitment: true }),
     ];
     const items = [
       booking({ booking_tier: "tier_1" } as Partial<TrackerItem>),
@@ -125,9 +120,9 @@ describe("setter tracker: call stages, tiers, talk per set", () => {
     const d = buildSetterDailyStats({
       days: ["2026-11-10"], setterIds: new Set([BEN]), callLogs: logs, items, newClients: [], inputs: [], productiveHours: new Map(),
     }).get("2026-11-10")!;
-    expect([d.answers, d.convos, d.problem, d.solution, d.qualified, d.bookedCalls]).toEqual([3, 3, 3, 2, 2, 1]);
+    expect([d.answers, d.convos, d.bookedCalls, d.followUps, d.notInterested]).toEqual([4, 3, 1, 2, 1]);
     expect(d.bookedTalkSeconds).toBe(600);
-    expect(d.talkSeconds).toBe(900);
+    expect(d.talkSeconds).toBe(1019);
     expect(d.sets).toBe(3);
     expect(d.setsT1).toBe(1);
     expect(d.setsT2).toBe(1);

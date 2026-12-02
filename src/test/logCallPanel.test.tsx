@@ -27,8 +27,7 @@ function renderPanel(overrides: Partial<React.ComponentProps<typeof LogCallPanel
 }
 
 // The condensed Log This Call panel (29 Oct 2026): every outcome in one grid,
-// stages as pills, flags as chips. The shortcuts and the cascading stage rule
-// must survive the layout change.
+// flags as chips. The stage pills were retired 2 Dec 2026.
 describe("LogCallPanel, condensed", () => {
   it("shows all eight outcomes with their number-key shortcuts in one group", () => {
     renderPanel();
@@ -41,15 +40,15 @@ describe("LogCallPanel, condensed", () => {
     expect(screen.getByRole("button", { name: /Book/ })).toBeInTheDocument();
   });
 
-  it("clicking a later stage pill ticks every stage before it", () => {
+  it("has no stage pills or per-stage exit reason, and still tags a hang-up at the opener", () => {
     const { onConversationProgressChange } = renderPanel();
-    fireEvent.click(screen.getByRole("button", { name: "Pitched" }));
-    const next = onConversationProgressChange.mock.calls[0][0];
-    expect(next.reachedConnection).toBe(true);
-    expect(next.reachedProblem).toBe(true);
-    expect(next.reachedSolution).toBe(true);
-    expect(next.reachedPitched).toBe(true);
-    expect(next.reachedCommitment).toBe(false);
+    expect(screen.queryByRole("group", { name: "Stages reached" })).toBeNull();
+    for (const name of ["Connected", "Problem", "Solution", "Pitched", "Commitment"]) {
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    }
+    expect(screen.queryByText(/^Ended at/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Hung up at opener/ }));
+    expect(onConversationProgressChange.mock.calls[0][0].exitReasonConnection).toBe("hung_up_immediately");
   });
 
   it("shows the DQ reasons as a required radio group only when Disqualified is picked", () => {
