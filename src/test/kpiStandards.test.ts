@@ -1,42 +1,41 @@
 import { describe, expect, it } from "vitest";
 import {
   DIAL_SECONDS_PER_DIAL,
-  BOOKING_MINUTES,
   PRODUCTIVE_IDLE_CUTOFF_MIN,
   melbourneDayKey,
   productiveDiallingHours,
   productiveHours,
 } from "@/lib/kpiStandards";
+import { productiveHoursFromActivity } from "@/lib/dialpadHours";
 
 const MIN = 60_000;
 const t = (iso: string) => new Date(iso).getTime();
 
 describe("productiveDiallingHours (the owner definition)", () => {
-  it("is dials × 25s + talk time + bookings × 5 min", () => {
-    // 100 dials = 2500s, 30 min talk = 1800s, 4 bookings = 1200s → 5500s
-    expect(productiveDiallingHours(100, 1800, 4)).toBeCloseTo(5500 / 3600, 9);
+  it("is dials × 15s + talk time", () => {
+    // 100 dials = 1500s, 30 min talk = 1800s → 3300s
+    expect(productiveDiallingHours(100, 1800)).toBeCloseTo(3300 / 3600, 9);
   });
 
   it("uses the locked allowances, not hardcoded numbers", () => {
-    expect(DIAL_SECONDS_PER_DIAL).toBe(25);
-    expect(BOOKING_MINUTES).toBe(5);
-    expect(productiveDiallingHours(1, 0, 0)).toBeCloseTo(DIAL_SECONDS_PER_DIAL / 3600, 9);
-    expect(productiveDiallingHours(0, 0, 1)).toBeCloseTo((BOOKING_MINUTES * 60) / 3600, 9);
+    expect(DIAL_SECONDS_PER_DIAL).toBe(15);
+    expect(productiveDiallingHours(1, 0)).toBeCloseTo(DIAL_SECONDS_PER_DIAL / 3600, 9);
   });
 
   it("treats missing talk time as zero rather than NaN", () => {
-    expect(productiveDiallingHours(10, null as unknown as number)).toBeCloseTo(250 / 3600, 9);
+    expect(productiveDiallingHours(10, null as unknown as number)).toBeCloseTo(150 / 3600, 9);
     expect(Number.isNaN(productiveDiallingHours(10, undefined as unknown as number))).toBe(false);
   });
 
   it("returns zero for a rep with no activity", () => {
-    expect(productiveDiallingHours(0, 0, 0)).toBe(0);
+    expect(productiveDiallingHours(0, 0)).toBe(0);
   });
 
-  it("credits a booked call both as a dial and as wrap-up time", () => {
-    // One dial that booked: 25s dialling + 5 min wrap-up. Deliberate per the
-    // definition — the booking allowance is additive, not a replacement.
-    expect(productiveDiallingHours(1, 0, 1)).toBeCloseTo((25 + 300) / 3600, 9);
+  it("adds no wrap-up time for a booking", () => {
+    // The 5 minutes a booking was removed on 2 Dec 2026: a booked dial is
+    // worth its 15 seconds and its talk time, nothing more.
+    const m = productiveHoursFromActivity([{ user_id: "a", day: "2026-12-02", dials: 1, talk_seconds: 0, bookings: 1 }]);
+    expect(m.get("a")?.get("2026-12-02")).toBeCloseTo(15 / 3600, 9);
   });
 });
 

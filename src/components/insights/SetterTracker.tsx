@@ -73,8 +73,11 @@ const COLS: Col[] = [
   { key: "rostered", section: "Hours", label: "Rostered hours", fmt: "dec", hint: "entered daily on the Tracker (Daily inputs)", value: (s) => s.rosteredHours },
   { key: "clockOn", section: "Hours", label: "Clock on (first dial)", fmt: "clock", value: (s, l) => (l === "day" ? s.firstDial : null) },
   { key: "clockOff", section: "Hours", label: "Clock off (last dial)", fmt: "clock", value: (s, l) => (l === "day" ? s.lastDial : null) },
+  { key: "clocked", section: "Hours", label: "Hours on the phones", fmt: "dec", hint: "first dial to last dial, each setter's own day added up", value: (s) => (s.clockedHours > 0 ? s.clockedHours : null) },
   { key: "productive", section: "Hours", label: "Time dialling (hours)", fmt: "dec", hint: "productive dialling hours, same as the Tracker and Targets", value: (s) => s.productiveHours },
   { key: "discrepancy", section: "Hours", label: "Hours discrepancy", fmt: "dec", hint: "time dialling − rostered", value: (s) => (s.rosteredHours > 0 ? s.productiveHours - s.rosteredHours : null) },
+
+  { key: "productivePerHour", section: "Hours", label: "Productive mins per hour", fmt: "dec", hint: "time dialling ÷ hours on the phones, in minutes: 60 means no gaps between first and last dial", value: (s) => (s.clockedHours > 0 ? (s.productiveHours / s.clockedHours) * 60 : null) },
 
   { key: "sets", section: "Sets", label: "Sets (total)", fmt: "n", hint: "first meetings booked that day", value: (s) => s.sets },
   { key: "manual", section: "Sets", label: "Manual sets", fmt: "n", value: (s) => s.manualSets },

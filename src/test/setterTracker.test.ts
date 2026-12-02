@@ -82,6 +82,26 @@ describe("setter tracker", () => {
   });
 });
 
+describe("setter tracker: hours on the phones", () => {
+  it("adds up each setter's own first-to-last-dial span, and sums across days", () => {
+    const days = ["2026-11-10", "2026-11-11"];
+    const logs = [
+      call({ created_at: at("2026-11-10", "00") }), // Ben 11am to 3pm = 4h
+      call({ created_at: at("2026-11-10", "04") }),
+      call({ user_id: LACH, created_at: at("2026-11-10", "02") }), // Lachlan 1pm to 2pm = 1h
+      call({ user_id: LACH, created_at: at("2026-11-10", "03") }),
+      call({ created_at: at("2026-11-11", "00") }), // Ben 2h the next day
+      call({ created_at: at("2026-11-11", "02") }),
+    ];
+    const base = { days, callLogs: logs, items: [], inputs: [], productiveHours: new Map(), newClients: [] };
+    const ben = buildSetterDailyStats({ ...base, setterIds: new Set([BEN]) });
+    expect(ben.get("2026-11-10")!.clockedHours).toBeCloseTo(4, 9);
+    const all = buildSetterDailyStats({ ...base, setterIds: new Set([BEN, LACH]) });
+    expect(all.get("2026-11-10")!.clockedHours).toBeCloseTo(5, 9);
+    expect(sumSetterStats(days.map((d) => all.get(d)!)).clockedHours).toBeCloseTo(7, 9);
+  });
+});
+
 describe("setter tracker: call stages, tiers, talk per set", () => {
   it("makes the stages add up call by call: a booked call reached them all, a later stage implies the earlier ones", async () => {
     const { callStagesOf } = await import("@/lib/callStages");

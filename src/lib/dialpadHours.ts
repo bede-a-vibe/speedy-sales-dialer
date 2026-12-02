@@ -28,7 +28,7 @@ export interface ProductiveHoursRow {
  * Per-user productive dialling hours + days worked, since `since`.
  *
  * Definition (locked, see AGENTS.md):
- *   (dials × 25 seconds) + connected talk time + (bookings × 5 minutes)
+ *   (dials × 15 seconds) + connected talk time
  *
  * Reps place calls from TWO systems — Dialpad and GoHighLevel's built-in phone —
  * and both count. Reading only `dialpad_calls` understated dials and talk time
@@ -42,13 +42,13 @@ export interface ProductiveHoursRow {
  * cannot verify, and it is the thing to check first if hours ever look doubled.
  *
  * Inbound calls are treated exactly as Dialpad already treated them: every call
- * row earns the 25-second dial allowance regardless of direction. That is
+ * row earns the 15-second dial allowance regardless of direction. That is
  * questionable for a closer taking inbound (they did not dial), but changing it
  * would move a live contractual number, so it stays consistent across both
  * sources and is flagged rather than quietly altered.
  */
 export async function fetchProductiveHours(since: string): Promise<Map<string, ProductiveHoursRow>> {
-  const [dialpad, ghlRows, profiles, bookingRows] = await Promise.all([
+  const [dialpad, ghlRows, profiles] = await Promise.all([
     pageAll<{ user_id: string; started_at: string | null; talk_time_seconds: number | null }>((from, to) =>
       supabase
         .from("dialpad_calls")
@@ -68,17 +68,6 @@ export async function fetchProductiveHours(since: string): Promise<Map<string, P
         .range(from, to),
     ),
     supabase.from("profiles").select("user_id, ghl_user_id"),
-    pageAll<{ user_id: string | null }>((from, to) =>
-      supabase
-        .from("call_logs")
-        .select("user_id")
-        .eq("outcome", "booked")
-        .gte("created_at", since)
-        // Offset paging needs a unique, stable sort or rows silently shift
-        // between pages. id is the primary key, so it cannot tie.
-        .order("id", { ascending: true })
-        .range(from, to),
-    ),
   ]);
   if (profiles.error) throw profiles.error;
 
@@ -88,11 +77,6 @@ export async function fetchProductiveHours(since: string): Promise<Map<string, P
   const byGhlUser = new Map<string, string>();
   for (const p of profiles.data ?? []) {
     if (p.ghl_user_id) byGhlUser.set(p.ghl_user_id, p.user_id);
-  }
-
-  const bookings = new Map<string, number>();
-  for (const b of bookingRows) {
-    if (b.user_id) bookings.set(b.user_id, (bookings.get(b.user_id) ?? 0) + 1);
   }
 
   interface Acc { dials: number; talk: number; dialpadDials: number; ghlDials: number; days: Set<string> }
@@ -128,7 +112,7 @@ export async function fetchProductiveHours(since: string): Promise<Map<string, P
   const out = new Map<string, ProductiveHoursRow>();
   for (const [uid, a] of byUser) {
     out.set(uid, {
-      hours: productiveDiallingHours(a.dials, a.talk, bookings.get(uid) ?? 0),
+      hours: productiveDiallingHours(a.dials, a.talk),
       days: a.days.size,
       dialpadDials: a.dialpadDials,
       ghlDials: a.ghlDials,
@@ -140,7 +124,7 @@ export async function fetchProductiveHours(since: string): Promise<Map<string, P
 /**
  * Productive dialling hours per user per Melbourne day, between two day keys
  * (inclusive). Same definition and sources as fetchProductiveHours (Dialpad +
- * GHL calls, talk time, 5 minutes a booking), only split by day, for the
+ * GHL calls, talk time), only split by day, for the
  * Funnel Flowthrough Tracker's daily rows.
  */
 export async function fetchProductiveHoursByDay(
@@ -163,6 +147,7 @@ export interface ProductiveActivityRow {
   day: string;
   dials: number;
   talk_seconds: number | string;
+  /** Still returned by the database function; no longer part of the hours. */
   bookings: number;
 }
 
@@ -175,7 +160,7 @@ export function productiveHoursFromActivity(rows: ProductiveActivityRow[]): Map<
       days = new Map();
       out.set(r.user_id, days);
     }
-    days.set(r.day, productiveDiallingHours(Number(r.dials) || 0, Number(r.talk_seconds) || 0, Number(r.bookings) || 0));
+    days.set(r.day, productiveDiallingHours(Number(r.dials) || 0, Number(r.talk_seconds) || 0));
   }
   return out;
 }
@@ -188,7 +173,7 @@ async function fetchProductiveHoursByDayFromRows(
   // Pad a day each side for the UTC/Melbourne offset; the day key decides.
   const since = new Date(new Date(`${fromDay}T00:00:00Z`).getTime() - 86_400_000).toISOString();
   const until = new Date(new Date(`${toDay}T00:00:00Z`).getTime() + 2 * 86_400_000).toISOString();
-  const [dialpad, ghlRows, profiles, bookingRows] = await Promise.all([
+  const [dialpad, ghlRows, profiles] = await Promise.all([
     pageAll<{ user_id: string; started_at: string | null; talk_time_seconds: number | null }>((from, to) =>
       supabase
         .from("dialpad_calls")
@@ -210,29 +195,19 @@ async function fetchProductiveHoursByDayFromRows(
         .range(from, to),
     ),
     supabase.from("profiles").select("user_id, ghl_user_id"),
-    pageAll<{ user_id: string | null; created_at: string }>((from, to) =>
-      supabase
-        .from("call_logs")
-        .select("user_id, created_at")
-        .eq("outcome", "booked")
-        .gte("created_at", since)
-        .lt("created_at", until)
-        .order("id", { ascending: true })
-        .range(from, to),
-    ),
   ]);
   if (profiles.error) throw profiles.error;
   const byGhlUser = new Map<string, string>();
   for (const p of profiles.data ?? []) if (p.ghl_user_id) byGhlUser.set(p.ghl_user_id, p.user_id);
 
-  interface Acc { dials: number; talk: number; bookings: number }
+  interface Acc { dials: number; talk: number }
   const acc = new Map<string, Map<string, Acc>>();
   const get = (uid: string, ms: number) => {
     const day = melbourneDayKey(ms);
     let byDay = acc.get(uid);
     if (!byDay) { byDay = new Map(); acc.set(uid, byDay); }
     let a = byDay.get(day);
-    if (!a) { a = { dials: 0, talk: 0, bookings: 0 }; byDay.set(day, a); }
+    if (!a) { a = { dials: 0, talk: 0 }; byDay.set(day, a); }
     return a;
   };
   for (const r of dialpad) {
@@ -248,17 +223,12 @@ async function fetchProductiveHoursByDayFromRows(
     a.dials += 1;
     a.talk += r.duration_seconds ?? 0;
   }
-  for (const b of bookingRows) {
-    // Same as fetchProductiveHours: booking minutes only for users who placed calls.
-    if (!b.user_id || !acc.has(b.user_id)) continue;
-    get(b.user_id, new Date(b.created_at).getTime()).bookings += 1;
-  }
   const out = new Map<string, Map<string, number>>();
   for (const [uid, byDay] of acc) {
     const days = new Map<string, number>();
     for (const [day, a] of byDay) {
       if (day < fromDay || day > toDay) continue;
-      days.set(day, productiveDiallingHours(a.dials, a.talk, a.bookings));
+      days.set(day, productiveDiallingHours(a.dials, a.talk));
     }
     out.set(uid, days);
   }
