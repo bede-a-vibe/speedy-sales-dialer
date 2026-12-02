@@ -36,12 +36,34 @@ export const melbourneDayKey = (ms: number) => MELBOURNE_DAY.format(new Date(ms)
 /** 223 working days/yr after holidays + leave ÷ 12. Never 21.7. */
 export const PRODUCTIVE_DAYS_PER_MONTH = 18.6;
 
+/** Steady-state closes per show: the day 91+ close rate. */
+export const CLOSE_PER_SHOW = 0.25;
+export const WORKING_DAYS_PER_WEEK = 5;
+
+/**
+ * Meetings set a day is not a target of its own: it is what the other targets
+ * flow through to, productive hours a day × bookings per productive hour.
+ */
+export function setsFlowThrough(hoursPerDay: number, booksPerHour: number | null): number | null {
+  return booksPerHour == null ? null : Math.round(hoursPerDay * booksPerHour * 10) / 10;
+}
+
+// Day 91+ figures. Everything under the first two rows flows from them.
+const SS_HOURS = 5.6;
+const SS_BOOKS_PER_HOUR = 0.63;
+const SS_SHOW_RATE = 0.4;
+const ssRow = (metric: string, daily: number, digits: number) => {
+  const r = (n: number) => Math.round(n * 10 ** digits) / 10 ** digits;
+  return { metric, daily: r(daily), weekly: Math.round(daily * WORKING_DAYS_PER_WEEK * 10) / 10, monthly: Math.round(daily * PRODUCTIVE_DAYS_PER_MONTH * 10) / 10 };
+};
+const SS_SETS = SS_HOURS * SS_BOOKS_PER_HOUR;
+
 export const STEADY_STATE = [
-  { metric: "Productive dialling hours", daily: 5.6, weekly: 28, monthly: 104.2 },
-  { metric: "Bookings per productive hour", daily: 0.63, weekly: 0.63, monthly: 0.63 },
-  { metric: "Meetings set", daily: 6.75, weekly: 34, monthly: 126 },
-  { metric: "Meetings showed", daily: 2.7, weekly: 13.5, monthly: 50 },
-  { metric: "Deals closed", daily: 0.68, weekly: 3.4, monthly: 15 },
+  ssRow("Productive dialling hours", SS_HOURS, 1),
+  { metric: "Bookings per productive hour", daily: SS_BOOKS_PER_HOUR, weekly: SS_BOOKS_PER_HOUR, monthly: SS_BOOKS_PER_HOUR },
+  ssRow("Meetings set", SS_SETS, 1),
+  ssRow("Meetings showed", SS_SETS * SS_SHOW_RATE, 1),
+  ssRow("Deals closed", SS_SETS * SS_SHOW_RATE * CLOSE_PER_SHOW, 2),
 ];
 
 export interface RampBand {
@@ -58,13 +80,14 @@ export interface RampBand {
   closeRate: number | null;
 }
 
-export const RAMP: RampBand[] = [
+// setsPerDay is filled in below from hours × bookings per hour, so it always flows through.
+export const RAMP: RampBand[] = ([
   { label: "Day 1", fromDay: 1, toDay: 1, hoursPerDay: 3, booksPerHour: null, setsPerDay: null, showRate: null, minToPass: null, dialsPerDay: 200, pickupRate: 30, closeRate: 25 },
-  { label: "Days 1–30", fromDay: 2, toDay: 30, hoursPerDay: 5.6, booksPerHour: 0.23, setsPerDay: 2.5, showRate: 20, minToPass: 0.18, dialsPerDay: 375, pickupRate: 30, closeRate: 25 },
-  { label: "Days 31–60", fromDay: 31, toDay: 60, hoursPerDay: 5.6, booksPerHour: 0.33, setsPerDay: 3.5, showRate: 28, minToPass: 0.25, dialsPerDay: 375, pickupRate: 30, closeRate: 25 },
-  { label: "Days 61–90", fromDay: 61, toDay: 90, hoursPerDay: 5.6, booksPerHour: 0.5, setsPerDay: 5.4, showRate: 35, minToPass: 0.39, dialsPerDay: 375, pickupRate: 30, closeRate: 25 },
-  { label: "Day 91+", fromDay: 91, toDay: Infinity, hoursPerDay: 5.6, booksPerHour: 0.63, setsPerDay: 6.75, showRate: 40, minToPass: 0.46, dialsPerDay: 375, pickupRate: 30, closeRate: 25 },
-];
+  { label: "Days 1–30", fromDay: 2, toDay: 30, hoursPerDay: 5.6, booksPerHour: 0.23, setsPerDay: null, showRate: 20, minToPass: 0.18, dialsPerDay: 375, pickupRate: 30, closeRate: 25 },
+  { label: "Days 31–60", fromDay: 31, toDay: 60, hoursPerDay: 5.6, booksPerHour: 0.33, setsPerDay: null, showRate: 28, minToPass: 0.25, dialsPerDay: 375, pickupRate: 30, closeRate: 25 },
+  { label: "Days 61–90", fromDay: 61, toDay: 90, hoursPerDay: 5.6, booksPerHour: 0.5, setsPerDay: null, showRate: 35, minToPass: 0.39, dialsPerDay: 375, pickupRate: 30, closeRate: 25 },
+  { label: "Day 91+", fromDay: 91, toDay: Infinity, hoursPerDay: 5.6, booksPerHour: 0.63, setsPerDay: null, showRate: 40, minToPass: 0.46, dialsPerDay: 375, pickupRate: 30, closeRate: 25 },
+] as RampBand[]).map((b) => ({ ...b, setsPerDay: setsFlowThrough(b.hoursPerDay, b.booksPerHour) }));
 
 export function rampForTenure(startIso: string | null | undefined, now = new Date(), bands: RampBand[] = RAMP): { band: RampBand; day: number } {
   const day = startIso ? Math.max(1, Math.floor((now.getTime() - new Date(startIso).getTime()) / 86_400_000) + 1) : 91;
@@ -112,9 +135,6 @@ export function productiveHours(timestamps: number[]): number {
   return ms / 3_600_000;
 }
 
-/** Steady-state closes per show (0.68 / 2.70) — used to derive closed targets from ramp shows. */
-export const CLOSE_PER_SHOW = 0.68 / 2.7;
-export const WORKING_DAYS_PER_WEEK = 5;
 
 export interface DailyTargets { hours: number; sets: number | null; showed: number | null; closed: number | null; booksPerHour: number | null; dials: number | null; pickupRate: number | null }
 
