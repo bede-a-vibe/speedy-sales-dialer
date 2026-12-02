@@ -51,7 +51,7 @@ export default function DashboardPage() {
         <EodReportCard />
 
         {/* Row 1: Greeting */}
-        <DashboardGreeting />
+        <DashboardGreeting dailyTarget={dailyTarget} />
 
         {/* Row 2: Quick Stats */}
         <DashboardQuickStats />
