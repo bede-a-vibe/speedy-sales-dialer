@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { RAMP, type RampBand } from "@/lib/kpiStandards";
+import { RAMP, flowBand, type RampBand } from "@/lib/kpiStandards";
 
 const KEY = "ramp_bands";
-type Editable = Pick<RampBand, "hoursPerDay" | "booksPerHour" | "setsPerDay" | "showRate" | "dialsPerDay" | "pickupRate" | "closeRate">;
+// Dials a day and meetings set a day are not stored: they are built from hours and the two per-hour rates.
+type Editable = Pick<RampBand, "hoursPerDay" | "dialsPerHour" | "booksPerHour" | "showRate" | "pickupRate" | "closeRate">;
 
 /** Ramp bands with any admin overrides (stored by band label) applied over the defaults. */
 export function useRampBands() {
@@ -15,7 +16,7 @@ export function useRampBands() {
       if (error) throw error;
       const overrides = (data?.value ?? null) as Record<string, Partial<Editable>> | null;
       if (!overrides) return { bands: RAMP, customised: false };
-      return { bands: RAMP.map((b) => ({ ...b, ...(overrides[b.label] ?? {}) })), customised: true };
+      return { bands: RAMP.map((b) => flowBand({ ...b, ...(overrides[b.label] ?? {}) })), customised: true };
     },
   });
 }

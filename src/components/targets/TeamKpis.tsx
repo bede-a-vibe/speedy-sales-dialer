@@ -13,7 +13,7 @@ import { isConversation } from "@/lib/conversations";
 import { melbourneDayKey, productiveHours, periodDays } from "@/lib/kpiStandards";
 import { useTeamTargets, useSaveTeamTargets } from "@/hooks/useKpiSettings";
 import { useIsAdmin } from "@/hooks/useUserRole";
-import { TARGET_FIELDS, targetsFor, type RoleKey, type TargetKey, type TeamTargetsConfig, type Targets } from "@/lib/teamTargets";
+import { TARGET_FIELDS, buildFromHours, targetsFor, type RoleKey, type TargetKey, type TeamTargetsConfig, type Targets } from "@/lib/teamTargets";
 
 type Period = "day" | "week" | "month";
 const ANSWERED = new Set(["booked", "not_interested", "follow_up", "dnc", "gatekeeper", "disqualified"]);
@@ -89,6 +89,15 @@ function TargetsEditor({ reps }: { reps: { uid: string; name: string }[] }) {
       <td className="sticky left-0 bg-card py-1.5 pr-3 text-xs font-medium whitespace-nowrap">{label}</td>
       {TARGET_FIELDS.map((f) => {
         const own = scope === "role" ? (draft.roles as any)[id]?.[f.key] : draft.users[id]?.[f.key];
+        if (f.built) {
+          // Built from productive hours and the per-hour rates in this row (or the role's, where blank).
+          const merged = buildFromHours({ ...(placeholderFrom ?? {}), ...((scope === "role" ? (draft.roles as any)[id] : draft.users[id]) ?? {}) } as Partial<Targets>);
+          return (
+            <td key={f.key} className="py-1.5 pr-2" title={`Built from ${f.built}`}>
+              <span className="inline-block w-[72px] px-1.5 font-mono text-xs text-muted-foreground">{merged.hoursPerDay != null && merged[f.key] != null ? merged[f.key] : "—"}</span>
+            </td>
+          );
+        }
         return (
           <td key={f.key} className="py-1.5 pr-2">
             <Input type="number" step="0.01" className="h-7 w-[72px] px-1.5 font-mono text-xs"
@@ -104,7 +113,7 @@ function TargetsEditor({ reps }: { reps: { uid: string; name: string }[] }) {
     <Card>
       <CardHeader className="pb-2">
         <CardTitle className="flex items-center gap-2 text-base"><Settings2 className="h-5 w-5 text-primary" /> Set targets</CardTitle>
-        <CardDescription>Daily numbers and rates. Set the role defaults, then override any box for one person — leave it blank (grey number) to use their role's default. Weekly = daily × 5, monthly = daily × 18.6.</CardDescription>
+        <CardDescription>Set productive hours a day and the per-hour rates: dials a day and meetings set a day are built from them and can't be typed. Set the role defaults, then override any box for one person — leave it blank (grey number) to use their role's default. Weekly = daily × 5, monthly = daily × 18.6.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
         <div className="overflow-x-auto">
@@ -112,7 +121,7 @@ function TargetsEditor({ reps }: { reps: { uid: string; name: string }[] }) {
             <thead>
               <tr className="text-left text-[10px] text-muted-foreground">
                 <th className="sticky left-0 bg-card py-1 pr-3 font-medium">Who</th>
-                {TARGET_FIELDS.map((f) => <th key={f.key} className="py-1 pr-2 font-medium leading-tight">{f.label}{f.unit && ` (${f.unit})`}</th>)}
+                {TARGET_FIELDS.map((f) => <th key={f.key} className="py-1 pr-2 font-medium leading-tight" title={f.built ? `Built from ${f.built}` : undefined}>{f.label}{f.unit && ` (${f.unit})`}{f.built && <span className="block font-normal">built</span>}</th>)}
               </tr>
             </thead>
             <tbody>
@@ -143,17 +152,17 @@ function TargetsEditor({ reps }: { reps: { uid: string; name: string }[] }) {
   );
 }
 
-function MetricRow({ label, actual, target, unit, pace }: { label: string; actual: number | null; target: number | null; unit: string; pace?: number | null }) {
+function MetricRow({ label, actual, target, unit, pace, neutral }: { label: string; actual: number | null; target: number | null; unit: string; pace?: number | null; /** No red or green: more is not simply better (dials per hour). */ neutral?: boolean }) {
   const cmp = pace ?? target;
-  const good = actual != null && cmp != null && actual >= cmp;
-  const bad = actual != null && cmp != null && actual < cmp;
-  const d = unit === "%" ? 0 : actual != null && actual < 10 ? 1 : 0;
+  const good = !neutral && actual != null && cmp != null && actual >= cmp;
+  const bad = !neutral && actual != null && cmp != null && actual < cmp;
+  const d = unit === "%" ? 0 : actual != null && actual < 1 ? 2 : actual != null && actual < 10 ? 1 : 0;
   return (
     <div className="flex items-baseline justify-between text-xs">
       <span className="text-muted-foreground">{label}</span>
       <span className="font-mono tabular-nums">
         <span className={cn("font-semibold", good && "text-[hsl(var(--outcome-booked))]", bad && "text-destructive")}>{actual == null ? "—" : `${actual.toFixed(d)}${unit}`}</span>
-        <span className="text-muted-foreground"> / {target == null ? "—" : `${+target.toFixed(1)}${unit}`}</span>
+        <span className="text-muted-foreground"> / {target == null ? "—" : `${+target.toFixed(2)}${unit}`}</span>
       </span>
     </div>
   );
@@ -203,6 +212,8 @@ export function TeamKpis() {
       const actual: Record<TargetKey, number | null> = {
         dialsPerDay: logs.length / worked,
         hoursPerDay: hours / worked,
+        dialsPerHour: hours > 0.25 ? logs.length / hours : null,
+        booksPerHour: hours > 0.25 && role !== "closer" ? bookings / hours : null,
         pickupRate: pct(pickups, logs.length),
         convRate: pct(conv, pickups),
         bookingsPerDay: (role === "closer" ? mine.length : bookings) / worked,
@@ -276,6 +287,8 @@ export function TeamKpis() {
                       <MetricRow label="Dials" actual={total("dialsPerDay")} target={full("dialsPerDay")} pace={pace("dialsPerDay")} unit="" />
                       <MetricRow label="Productive hours" actual={total("hoursPerDay")} target={full("hoursPerDay")} pace={pace("hoursPerDay")} unit="" />
                       <MetricRow label="Meetings set" actual={total("bookingsPerDay")} target={full("bookingsPerDay")} pace={pace("bookingsPerDay")} unit="" />
+                      <MetricRow label="Dials / productive hr" actual={a.dialsPerHour} target={t.dialsPerHour} unit="" neutral />
+                      <MetricRow label="Bookings / productive hr" actual={a.booksPerHour} target={t.booksPerHour} unit="" />
                     </div>
 
                     <div className="space-y-1">
