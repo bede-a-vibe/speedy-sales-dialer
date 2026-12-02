@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useState } from "react";
-import { useWeeklyCallLogs } from "@/hooks/useCallLogs";
+import { useWeeklyRepStats } from "@/hooks/useCallLogs";
 import { useAuth } from "@/hooks/useAuth";
 import { useCanViewAdmin } from "@/hooks/useUserRole";
 import { supabase } from "@/integrations/supabase/client";
@@ -24,8 +24,7 @@ const MEDAL_COLORS = [
 export const TeamLeaderboard = forwardRef<HTMLDivElement>(function TeamLeaderboard(_, ref) {
   const { user } = useAuth();
   const canViewAdmin = useCanViewAdmin();
-  const { data: callLogs = [], isLoading } = useWeeklyCallLogs();
-  const [profileNames, setProfileNames] = useState<Map<string, string>>(new Map());
+  const { data: weeklyStats = [], isLoading } = useWeeklyRepStats();
   const [adminIds, setAdminIds] = useState<Set<string>>(new Set());
 
   // Reps only compete against other reps: hide admin/coach rows from
@@ -39,33 +38,10 @@ export const TeamLeaderboard = forwardRef<HTMLDivElement>(function TeamLeaderboa
       });
   }, [canViewAdmin]);
 
-  useEffect(() => {
-    const fetchNames = async () => {
-      const userIds = [...new Set((callLogs as any[]).map((l) => l.user_id))];
-      if (userIds.length === 0) return;
-      const { data } = await supabase.from("profiles").select("user_id, display_name").in("user_id", userIds);
-      if (data) setProfileNames(new Map(data.map((p) => [p.user_id, p.display_name || "Unknown"])));
-    };
-    fetchNames();
-  }, [callLogs]);
-
-  const repMap = new Map<string, { calls: number; booked: number; name: string }>();
-  for (const log of callLogs as any[]) {
-    const uid = log.user_id;
-    const existing = repMap.get(uid) || { calls: 0, booked: 0, name: profileNames.get(uid) || "Unknown" };
-    existing.calls++;
-    if (log.outcome === "booked") existing.booked++;
-    if (profileNames.has(uid)) existing.name = profileNames.get(uid)!;
-    repMap.set(uid, existing);
-  }
-
-  const allReps: RepStats[] = Array.from(repMap.entries())
-    .map(([userId, stats]) => ({
-      userId,
-      name: stats.name,
-      calls: stats.calls,
-      booked: stats.booked,
-      conversionPct: stats.calls > 0 ? Math.round((stats.booked / stats.calls) * 100) : 0,
+  const allReps: RepStats[] = weeklyStats
+    .map((rep) => ({
+      ...rep,
+      conversionPct: rep.calls > 0 ? Math.round((rep.booked / rep.calls) * 100) : 0,
     }))
     .sort((a, b) => b.booked - a.booked || b.calls - a.calls);
 
