@@ -64,7 +64,7 @@ function matchRep(names: Map<string, string>, repName?: string): string[] | null
 const TOOLS = [
   {
     name: "get_team_stats",
-    description: "Team-wide dialer stats for the last N days: dials, connects, bookings, per-rep breakdown.",
+    description: "Team-wide dialer stats for the last N days: dials, connects (calls with 2 minutes or more of talk time), bookings, per-rep breakdown.",
     inputSchema: { type: "object", properties: { days: { type: "number", description: "Look-back window in days (default 7)." } } },
   },
   {
@@ -103,7 +103,7 @@ async function runTool(name: string, args: Record<string, any>) {
     const days = Number(args.days) || 7;
     const { data, error } = await db
       .from("call_logs")
-      .select("user_id, outcome, dialpad_talk_time_seconds, reached_connection")
+      .select("user_id, outcome, dialpad_talk_time_seconds")
       .gte("created_at", sinceIso(days))
       .limit(20000);
     if (error) throw new Error(error.message);
@@ -113,7 +113,8 @@ async function runTool(name: string, args: Record<string, any>) {
       const key = (r.user_id as string) ?? "unknown";
       const e = per.get(key) ?? { rep_name: names.get(key) ?? "Unknown rep", dials: 0, connects: 0, bookings: 0, talk_seconds: 0 };
       e.dials += 1;
-      if (r.reached_connection) e.connects += 1;
+      // A connect is a conversation: 2 minutes or more of talk time (src/lib/conversations.ts).
+      if (((r.dialpad_talk_time_seconds as number) ?? 0) >= 120) e.connects += 1;
       if (r.outcome === "booked") e.bookings += 1;
       e.talk_seconds += (r.dialpad_talk_time_seconds as number) ?? 0;
       per.set(key, e);

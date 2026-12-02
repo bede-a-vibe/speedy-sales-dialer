@@ -1,8 +1,12 @@
 /**
  * Setter KPI standards — the single source for targets, ramp and alert bands.
- * Calibration rule: bookings-per-productive-hour (0.90) was calibrated on
- * session spans with a 15-minute idle cutoff. Target measurement is LOCKED
- * to that cutoff — changing it moves the metric >4x and breaks every target.
+ * Productive hours are dials × 15 seconds + talk time (productiveDiallingHours,
+ * changed 2 Dec 2026 from 25 seconds a dial + 5 minutes a booking). The
+ * hours-based targets below (7.5 hours a day, bookings per productive hour,
+ * dials per productive hour) were set on the older, larger measure of hours.
+ *
+ * The 15-minute idle cutoff only feeds the fallback for reps with no call
+ * rows. It is LOCKED: changing it moves that fallback more than 4x.
  */
 export const PRODUCTIVE_IDLE_CUTOFF_MIN = 15;
 
