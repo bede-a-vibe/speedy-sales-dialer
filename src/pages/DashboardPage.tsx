@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { BarChart3 } from "lucide-react";
 import { AppLayout } from "@/components/AppLayout";
 import { DashboardTargetsOverview } from "@/components/targets/DashboardTargetsOverview";
 import { LiveActivityFeed } from "@/components/LiveActivityFeed";
@@ -55,31 +56,41 @@ export default function DashboardPage() {
         {/* Row 2: Quick Stats */}
         <DashboardQuickStats />
 
-        {/* Row 3: Today: progress ring + today's numbers */}
-        <div className="grid grid-cols-1 xl:grid-cols-[220px_1fr] gap-6">
-          <DailyProgressRing />
-          <DashboardPerformancePanel />
-        </div>
+        {/* Row 3: Today, one card: the dial ring beside today's numbers. They
+            used to be two cards of different heights with dead space under
+            the numbers. */}
+        <section className="rounded-xl border border-border bg-card p-5" aria-label="Today">
+          <div className="mb-4 flex items-center gap-2">
+            <BarChart3 className="h-4 w-4 text-primary" aria-hidden="true" />
+            <h3 className="text-[10px] uppercase tracking-widest text-muted-foreground">Today</h3>
+          </div>
+          <div className="grid grid-cols-1 items-center gap-6 md:grid-cols-[180px_1fr]">
+            <DailyProgressRing embedded />
+            <DashboardPerformancePanel embedded />
+          </div>
+        </section>
 
-        {/* Row 3.5: Today's achievements: the game stays front and centre */}
+        {/* Row 4: when to dial. Open for setters, one line for everyone else. */}
+        <BestHoursSection />
+
+        {/* Row 5: Today's achievements: the game stays front and centre */}
         <DailyAchievements data={achievementData} />
 
-        {/* Row 4: Pay this month (own for setters on a plan; every setter for admins) */}
+        {/* Row 6: Pay this month (own for setters on a plan; every setter for admins) */}
         <PayThisMonthCard />
 
-        {/* Row 4.5: what the setter is on pace to earn, and their own target */}
+        {/* Row 6.5: what the setter is on pace to earn, and their own target */}
         <MyEarningsSection />
 
-        {/* Row 5: Leaderboard + Activity Feed */}
-        <div className="grid grid-cols-1 items-start lg:grid-cols-2 gap-6">
+        {/* Row 7: Leaderboard + Activity Feed, level with each other */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <TeamLeaderboard />
           <LiveActivityFeed />
         </div>
 
-        {/* Row 6: everything else, one line each until opened */}
+        {/* Row 8: everything else, one line each until opened */}
         <div className="space-y-3">
           <MyBookingsSection />
-          <BestHoursSection />
           <DashboardFold id="my-numbers" title="My numbers" summary="Your setting and closing, day by day">
             <MyNumbers embedded />
           </DashboardFold>

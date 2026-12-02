@@ -26,7 +26,8 @@ function StatTile({
   );
 }
 
-export function DashboardPerformancePanel() {
+/** `embedded`: drawn inside the Today card beside the ring, so it brings no card or heading of its own. */
+export function DashboardPerformancePanel({ embedded = false }: { embedded?: boolean } = {}) {
   const { user } = useAuth();
   // Local date, not UTC: toISOString() gave yesterday's date before 11am in
   // Melbourne, so "Today" showed yesterday's numbers every morning.
@@ -52,17 +53,19 @@ export function DashboardPerformancePanel() {
   const isLoading = callsLoading || bookingsLoading;
 
   return (
-    <section className="rounded-xl border border-border bg-card p-5">
-      <div className="flex items-center gap-2">
-        <BarChart3 className="h-4 w-4 text-primary" />
-        <h3 className="text-[10px] uppercase tracking-widest text-muted-foreground">Today</h3>
-      </div>
+    <section className={embedded ? "min-w-0" : "rounded-xl border border-border bg-card p-5"}>
+      {embedded ? null : (
+        <div className="flex items-center gap-2">
+          <BarChart3 className="h-4 w-4 text-primary" />
+          <h3 className="text-[10px] uppercase tracking-widest text-muted-foreground">Today</h3>
+        </div>
+      )}
 
       {isLoading ? (
         <PerformancePanelSkeleton />
       ) : (
         <>
-          <div className="mt-4 grid grid-cols-2 gap-4 xl:grid-cols-4">
+          <div className={embedded ? "grid grid-cols-2 gap-3 lg:grid-cols-4" : "mt-4 grid grid-cols-2 gap-4 xl:grid-cols-4"}>
             <StatTile
               label="Dials"
               value={metrics.dialer.dials}
