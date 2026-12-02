@@ -13,6 +13,7 @@ import { OUTCOME_CONFIG, type CallOutcome } from "@/data/mockData";
 import { ListenButton } from "@/components/calls/ListenButton";
 import { getAppointmentOutcomeLabel, type AppointmentOutcomeValue } from "@/lib/appointments";
 import { formatDurationSeconds } from "@/lib/duration";
+import { DIAL_SECONDS_PER_DIAL } from "@/lib/kpiStandards";
 
 const NEPQ_STAGES = [
   { key: "connection", label: "Connection" },
@@ -201,8 +202,8 @@ export function ActivityTimeline({ contactId }: { contactId?: string }) {
       const totalSecs = call.dialpad_total_duration_seconds ?? 0;
       const durationSecs = talkSecs || totalSecs;
       const connected = talkSecs > 0;
-      // Per-call productive time mirrors the KPI formula: 25s dial + talk time (+5m if booked).
-      const productiveSecs = 25 + talkSecs + (call.outcome === "booked" ? 5 * 60 : 0);
+      // Per-call productive time mirrors the KPI formula: 15s dial + talk time.
+      const productiveSecs = DIAL_SECONDS_PER_DIAL + talkSecs;
       const parts: string[] = [];
       if (call.dialpad_call_id || durationSecs > 0) {
         parts.push(connected ? `Connected · ${formatDurationSeconds(talkSecs)}` : "No connection");

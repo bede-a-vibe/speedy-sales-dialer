@@ -122,21 +122,18 @@ export function periodDays(period: "day" | "week" | "month"): number {
 }
 
 /** Locked dial-time allowance per dial (ring + connect handling), per owner definition. */
-export const DIAL_SECONDS_PER_DIAL = 25;
-
-/** Locked wrap-up allowance per booking (notes, calendar, GHL push), per owner definition. */
-export const BOOKING_MINUTES = 5;
+export const DIAL_SECONDS_PER_DIAL = 15;
 
 /**
- * Productive dialling hours, owner definition: (dials × 25 seconds) + connected
- * talk time + (bookings × 5 minutes).
+ * Productive dialling hours, owner definition: (dials × 15 seconds) + connected
+ * talk time. Changed 2 Dec 2026 from 25 seconds a dial plus 5 minutes a booking.
  *
  * Fed by fetchProductiveHours(), which counts calls from BOTH Dialpad and GHL.
  * Reps with no call rows in either system fall back to productiveHours() above,
  * which measures spans between dial timestamps instead.
  */
-export function productiveDiallingHours(dials: number, talkTimeSeconds: number, bookings = 0): number {
-  return (dials * DIAL_SECONDS_PER_DIAL + (talkTimeSeconds || 0) + bookings * BOOKING_MINUTES * 60) / 3600;
+export function productiveDiallingHours(dials: number, talkTimeSeconds: number): number {
+  return (dials * DIAL_SECONDS_PER_DIAL + (talkTimeSeconds || 0)) / 3600;
 }
 
 /** Auto no-answer: hang up and log No Answer after ~3.5 rings (AU ring cadence ≈ 6s). */

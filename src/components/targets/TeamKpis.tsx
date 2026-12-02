@@ -243,7 +243,7 @@ export function TeamKpis() {
             <div>
               <CardTitle className="flex items-center gap-2 text-base"><Gauge className="h-5 w-5 text-primary" /> KPIs &amp; targets</CardTitle>
               <CardDescription>
-                Every rep against their targets. Counts show the period total vs target; green = on pace for the days they actually dialled. Productive hours = dials × 30s + talk time + 5 min per booking. Qualified = closer ticked "Qualified" on the meeting.
+                Every rep against their targets. Counts show the period total vs target; green = on pace for the days they actually dialled. Productive hours = dials × 15s + talk time. Qualified = closer ticked "Qualified" on the meeting.
               </CardDescription>
             </div>
             <div className="flex flex-wrap gap-1">
