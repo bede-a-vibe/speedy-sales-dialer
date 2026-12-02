@@ -46,6 +46,8 @@ export interface SetterStats {
   /** Epoch ms of the first and last dial (day rows only). */
   firstDial: number | null;
   lastDial: number | null;
+  /** Hours from first dial to last dial, per setter per day, summed. */
+  clockedHours: number;
   rosteredHours: number;
   productiveHours: number;
   sets: number;
@@ -71,7 +73,7 @@ export interface SetterStats {
 export function emptySetterStats(): SetterStats {
   return {
     daysWorked: 0, dials: 0, leads: new Set(), answers: 0, convos: 0, problem: 0, solution: 0, hangups: 0, fdqs: 0, qualified: 0, bookedCalls: 0,
-    talkSeconds: 0, bookedTalkSeconds: 0, firstDial: null, lastDial: null, rosteredHours: 0, productiveHours: 0,
+    talkSeconds: 0, bookedTalkSeconds: 0, firstDial: null, lastDial: null, clockedHours: 0, rosteredHours: 0, productiveHours: 0,
     sets: 0, manualSets: 0, dbs: 0, setsT1: 0, setsT2: 0,
     onCal: 0, live: 0, noShows: 0, reschedules: 0, cancels: 0, missedByUs: 0, pending: 0, dqLive: 0, liveQualified: 0, liveNotQualified: 0, sold: 0, cash: 0,
   };
@@ -79,7 +81,7 @@ export function emptySetterStats(): SetterStats {
 
 const SUMMED: (keyof SetterStats)[] = [
   "daysWorked", "dials", "answers", "convos", "problem", "solution", "hangups", "fdqs", "qualified", "bookedCalls", "talkSeconds", "bookedTalkSeconds",
-  "rosteredHours", "productiveHours", "sets", "manualSets", "dbs", "setsT1", "setsT2",
+  "clockedHours", "rosteredHours", "productiveHours", "sets", "manualSets", "dbs", "setsT1", "setsT2",
   "onCal", "live", "noShows", "reschedules", "cancels", "missedByUs", "pending", "dqLive", "liveQualified", "liveNotQualified", "sold", "cash",
 ];
 
@@ -110,6 +112,9 @@ export function buildSetterDailyStats(args: BuildSetterArgs): Map<string, Setter
   const { days, setterIds } = args;
   const byDay = new Map(days.map((d) => [d, emptySetterStats()]));
   const get = (d: string) => byDay.get(d);
+  // First and last dial per setter per day: with several setters in view the
+  // hours on the phones are each setter's own span added up, not one long span.
+  const spans = new Map<string, { day: string; first: number; last: number }>();
 
   for (const l of args.callLogs) {
     if (!l.user_id || !setterIds.has(l.user_id) || !l.created_at) continue;
@@ -121,6 +126,13 @@ export function buildSetterDailyStats(args: BuildSetterArgs): Map<string, Setter
     s.talkSeconds += Number(l.dialpad_talk_time_seconds) || 0;
     s.firstDial = s.firstDial == null ? t : Math.min(s.firstDial, t);
     s.lastDial = s.lastDial == null ? t : Math.max(s.lastDial, t);
+    const spanKey = `${dayKeyOf(l.created_at)}|${l.user_id}`;
+    const span = spans.get(spanKey);
+    if (!span) spans.set(spanKey, { day: dayKeyOf(l.created_at), first: t, last: t });
+    else {
+      span.first = Math.min(span.first, t);
+      span.last = Math.max(span.last, t);
+    }
     if (!ANSWERED_OUTCOMES.has(l.outcome)) continue;
     s.answers += 1;
     // Stage ticks exist from the tagging launch; earlier calls only count a booking.
@@ -136,6 +148,11 @@ export function buildSetterDailyStats(args: BuildSetterArgs): Map<string, Setter
       s.bookedCalls += 1;
       s.bookedTalkSeconds += Number(l.dialpad_talk_time_seconds) || 0;
     }
+  }
+
+  for (const span of spans.values()) {
+    const s = get(span.day);
+    if (s) s.clockedHours += (span.last - span.first) / 3_600_000;
   }
 
   for (const r of args.inputs) {
