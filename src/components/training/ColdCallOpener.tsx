@@ -170,7 +170,7 @@ export function ColdCallOpener() {
           <p className="mt-2 text-xs text-muted-foreground">
             So the script is proven, and it is proven in this exact form. What we have no data on is how it performs on
             a lead nobody has ever rung — almost our entire corpus was genuine callbacks. You will be the first real
-            read on that, which is another reason the stage ticks matter.
+            read on that, which is another reason to log every call with the honest outcome.
           </p>
         </div>
 

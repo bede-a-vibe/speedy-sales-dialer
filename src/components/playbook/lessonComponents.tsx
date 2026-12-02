@@ -18,7 +18,7 @@ import { LearningCallsLibrary } from "@/components/playbook/LearningCallsLibrary
 
 /** Built-in panels a lesson can carry. Managers pick one in the lesson editor; video + notes render above it. */
 export const COMPONENTS: Record<string, { label: string; render: () => React.ReactNode }> = {
-  script: { label: "The script (four blocks + stage ticks)", render: () => <SetterScript /> },
+  script: { label: "The script (four blocks)", render: () => <SetterScript /> },
   remit: { label: "Your remit (what goes to Bede)", render: () => <SetterBoundaries /> },
   opener: { label: "First 15 seconds (measured)", render: () => <ColdCallOpener /> },
   brushoffs: { label: "Brush-offs, ranked", render: () => <ColdBrushOffs /> },
