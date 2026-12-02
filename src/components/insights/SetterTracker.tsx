@@ -325,7 +325,7 @@ export function SetterTracker({ dateFrom, dateTo, callLogs, bookings, reschedule
   return (
     <ReportSection
       title="Setter tracker"
-      description={`${selectedName}: one row per day, week and month totals that collapse${selected === ALL ? "; open a month, week or the range total to see each setter's line" : ""}. Calls count by the day dialled, sets by the day booked, meetings by the day they were due, and units sold by the day the first deal starts (credited to the setter of the lead's first booking).`}
+      description={`${selectedName}: one row per day, week and month totals that collapse${selected === ALL ? "; open a month, week or the period total to see each setter's line" : ""}. Calls count by the day dialled, sets by the day booked, meetings by the day they were due, and units sold by the day the first deal starts (credited to the setter of the lead's first booking).`}
       className="overflow-hidden"
     >
       <div className="mb-2 flex flex-wrap items-center gap-3">
@@ -384,22 +384,22 @@ export function SetterTracker({ dateFrom, dateTo, callLogs, bookings, reschedule
             </tr>
           </thead>
           <tbody>
-            {months.length > 1 ? (
+            {months.length > 0 ? (
               <tr className={cn("bg-primary/20", selected === ALL && "cursor-pointer")} onClick={selected === ALL ? () => setOpen({ [RANGE_KEY]: !rangeOpen }) : undefined}>
                 <td className={cn(stickyDay, "bg-solid-primary-25 px-1 font-semibold")}>
                   {selected === ALL ? (
                     <button type="button" aria-expanded={rangeOpen} className="flex items-center gap-1 rounded-sm px-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                       <ChevronRight className={cn("h-3.5 w-3.5 shrink-0 transition-transform", rangeOpen && "rotate-90")} aria-hidden="true" />
-                      <span>Range total</span>
+                      <span>Period total</span>
                     </button>
                   ) : (
-                    <span className="px-1">Range total</span>
+                    <span className="px-1">Period total</span>
                   )}
                 </td>
                 {cells(total(months.flatMap((m) => m.days)), "range")}
               </tr>
             ) : null}
-            {months.length > 1 && rangeOpen ? setterRows(months.flatMap((m) => m.days), "range", total(months.flatMap((m) => m.days))) : null}
+            {months.length > 0 && rangeOpen ? setterRows(months.flatMap((m) => m.days), "range", total(months.flatMap((m) => m.days))) : null}
             {months.map((m) => {
               const mOpen = monthOpen(m.month);
               return (

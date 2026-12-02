@@ -741,7 +741,7 @@ export function ClosingTracker({ dateFrom, dateTo, bookings, rescheduleSlots = [
   return (
     <ReportSection
       title="Closing tracker"
-      description={`One row per day, week and month totals that collapse, and the range total${selectedRepLabel ? `, ${selectedRepLabel}: bookings made as setter, everything else as closer; available slots stay team-wide` : ""}. Bookings made count by the day booked; everything else counts by the day of the meeting. Show rates use resolved slots; close rates use pitched meetings; cash is the first collection.`}
+      description={`One row per day, week and month totals that collapse, and a period total at the top${selectedRepLabel ? `, ${selectedRepLabel}: bookings made as setter, everything else as closer; available slots stay team-wide` : ""}. Bookings made count by the day booked; everything else counts by the day of the meeting. Show rates use resolved slots; close rates use pitched meetings; cash is the first collection.`}
       className="overflow-hidden"
     >
       <div className="mb-2 flex flex-wrap items-center gap-3">
@@ -807,9 +807,9 @@ export function ClosingTracker({ dateFrom, dateTo, bookings, rescheduleSlots = [
             </tr>
           </thead>
           <tbody>
-            {months.length > 1 ? (
+            {months.length > 0 ? (
               <tr className="bg-primary/20">
-                <td className={cn(stickyDay, "bg-solid-primary-25 font-semibold")}>Range total</td>
+                <td className={cn(stickyDay, "bg-solid-primary-25 font-semibold")}>Period total</td>
                 {cells(stats.get("range"), "range")}
               </tr>
             ) : null}

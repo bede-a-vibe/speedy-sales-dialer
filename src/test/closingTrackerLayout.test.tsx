@@ -36,8 +36,8 @@ describe("Closing tracker layout", () => {
     // Metrics are column headers now.
     expect(screen.getByRole("columnheader", { name: "Day" })).toBeInTheDocument();
     expect(screen.getAllByRole("columnheader").length).toBeGreaterThan(10);
-    // Range total, then months; October collapsed, November open with only the current week open.
-    expect(screen.getByText("Range total")).toBeInTheDocument();
+    // Period total, then months; October collapsed, November open with only the current week open.
+    expect(screen.getByText("Period total")).toBeInTheDocument();
     const oct = screen.getByRole("button", { name: "Oct 2026 total" });
     const nov = screen.getByRole("button", { name: "Nov 2026 total" });
     expect(oct).toHaveAttribute("aria-expanded", "false");
