@@ -7,7 +7,8 @@ import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchProductiveHours } from "@/lib/dialpadHours";
 import { isConversation } from "@/lib/conversations";
-import { useRampBands } from "@/hooks/useKpiSettings";
+import { useRampBands, useTeamTargets } from "@/hooks/useKpiSettings";
+import { DEFAULT_CONFIG, bandTargets, targetsFor } from "@/lib/teamTargets";
 import {
   DIAGNOSTICS, bandStatus, productiveHours, rampForTenure, type DiagKey,
   melbourneDayKey,
@@ -56,7 +57,7 @@ function useScorecardData(days: number) {
 
 interface RepRow {
   userId: string; name: string; tenureDay: number; bandLabel: string;
-  activeDays: number; estimated: boolean; hoursPerDay: number; hoursTarget: number;
+  activeDays: number; estimated: boolean; hoursPerDay: number; hoursTarget: number | null;
   booksPerHour: number | null; booksTarget: number | null; minToPass: number | null;
   setsPerDay: number; setsTarget: number | null;
   showRate: number | null; showTarget: number | null;
@@ -86,6 +87,7 @@ export function KpiScorecard({ userId }: { userId?: string }) {
   const [days, setDays] = useState(7);
   const { data, isLoading } = useScorecardData(days);
   const { data: ramp } = useRampBands();
+  const { data: teamCfg = DEFAULT_CONFIG } = useTeamTargets();
 
   const rows = useMemo<RepRow[]>(() => {
     if (!data) return [];
@@ -98,6 +100,8 @@ export function KpiScorecard({ userId }: { userId?: string }) {
     for (const [uid, logs] of byUser) {
       const p = data.profiles.find((x: any) => x.user_id === uid);
       const { band, day } = rampForTenure(p?.created_at, new Date(), ramp?.bands);
+      // The band is a share of this rep's own Team KPIs targets, run down the same funnel.
+      const bt = bandTargets(targetsFor(teamCfg, uid).t, band);
       const perDay = new Map<string, number[]>();
       let pickups = 0, conv = 0, bookings = 0;
       for (const l of logs) {
@@ -119,10 +123,10 @@ export function KpiScorecard({ userId }: { userId?: string }) {
         userId: uid,
         name: p?.display_name || p?.email?.split("@")[0] || "Unknown",
         tenureDay: day, bandLabel: band.label, activeDays, estimated: !dp,
-        hoursPerDay: hours / activeDays, hoursTarget: band.hoursPerDay,
-        booksPerHour: hours > 0.25 ? bookings / hours : null, booksTarget: band.booksPerHour, minToPass: band.minToPass,
-        setsPerDay: bookings / activeDays, setsTarget: band.setsPerDay,
-        showRate: decided > 0 ? (100 * showed) / decided : null, showTarget: band.showRate,
+        hoursPerDay: hours / activeDays, hoursTarget: bt.hours,
+        booksPerHour: hours > 0.25 ? bookings / hours : null, booksTarget: bt.booksPerHour, minToPass: bt.minToPass,
+        setsPerDay: bookings / activeDays, setsTarget: bt.sets,
+        showRate: decided > 0 ? (100 * showed) / decided : null, showTarget: bt.showRate,
         diag: {
           dials_per_hour: hours > 0.25 ? logs.length / hours : null,
           pickup_rate: logs.length ? (100 * pickups) / logs.length : null,
@@ -134,7 +138,7 @@ export function KpiScorecard({ userId }: { userId?: string }) {
       });
     }
     return out.sort((a, b) => a.name.localeCompare(b.name));
-  }, [data, userId, ramp]);
+  }, [data, userId, ramp, teamCfg]);
 
   const alerts = rows.flatMap((r) =>
     (Object.entries(r.diag) as [DiagKey, number | null][])

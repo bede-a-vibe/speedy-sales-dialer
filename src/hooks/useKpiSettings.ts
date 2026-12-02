@@ -1,10 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { RAMP, flowBand, type RampBand } from "@/lib/kpiStandards";
+import { RAMP, type RampBand } from "@/lib/kpiStandards";
 
 const KEY = "ramp_bands";
-// Dials a day and meetings set a day are not stored: they are built from hours and the two per-hour rates.
-type Editable = Pick<RampBand, "hoursPerDay" | "dialsPerHour" | "booksPerHour" | "showRate" | "pickupRate" | "closeRate">;
+// A band stores only its shares of the full targets; every number is built from them (bandTargets).
+const SHARE_KEYS = ["hoursShare", "bookingShare", "showShare", "passShare"] as const;
+type Editable = Pick<RampBand, (typeof SHARE_KEYS)[number]>;
+const sharesOnly = (o: Partial<Editable> | undefined): Partial<Editable> =>
+  Object.fromEntries(SHARE_KEYS.filter((k) => o && k in o).map((k) => [k, o![k]]));
 
 /** Ramp bands with any admin overrides (stored by band label) applied over the defaults. */
 export function useRampBands() {
@@ -16,7 +19,7 @@ export function useRampBands() {
       if (error) throw error;
       const overrides = (data?.value ?? null) as Record<string, Partial<Editable>> | null;
       if (!overrides) return { bands: RAMP, customised: false };
-      return { bands: RAMP.map((b) => flowBand({ ...b, ...(overrides[b.label] ?? {}) })), customised: true };
+      return { bands: RAMP.map((b) => ({ ...b, ...sharesOnly(overrides[b.label]) })), customised: true };
     },
   });
 }

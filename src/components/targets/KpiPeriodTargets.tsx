@@ -6,10 +6,11 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchProductiveHours } from "@/lib/dialpadHours";
-import { useRampBands } from "@/hooks/useKpiSettings";
+import { useRampBands, useTeamTargets } from "@/hooks/useKpiSettings";
+import { DEFAULT_CONFIG, bandTargets, targetsFor } from "@/lib/teamTargets";
 import { ANSWERED_OUTCOMES } from "@/lib/reportMetrics";
 import {
-  PRODUCTIVE_DAYS_PER_MONTH, dailyTargetsFor, periodDays, productiveHours, rampForTenure,
+  PRODUCTIVE_DAYS_PER_MONTH, periodDays, productiveHours, rampForTenure,
   melbourneDayKey,
 } from "@/lib/kpiStandards";
 
@@ -92,6 +93,7 @@ export function KpiPeriodTargets({ userId, periods = ["day", "week", "month"] }:
   const [period, setPeriod] = useState<Period>("week");
   const { data, isLoading } = usePeriodData(period);
   const { data: ramp } = useRampBands();
+  const { data: teamCfg = DEFAULT_CONFIG } = useTeamTargets();
 
   const reps = useMemo(() => {
     if (!data) return [];
@@ -103,7 +105,7 @@ export function KpiPeriodTargets({ userId, periods = ["day", "week", "month"] }:
     return [...byUser.entries()].map(([uid, logs]) => {
       const p: any = data.profiles.find((x: any) => x.user_id === uid);
       const { band, day } = rampForTenure(p?.created_at, new Date(), ramp?.bands);
-      const t = dailyTargetsFor(band);
+      const t = bandTargets(targetsFor(teamCfg, uid).t, band);
       const perDay = new Map<string, number[]>();
       let sets = 0, answered = 0;
       for (const l of logs) {
@@ -141,7 +143,7 @@ export function KpiPeriodTargets({ userId, periods = ["day", "week", "month"] }:
         ],
       };
     }).sort((a, b) => a.name.localeCompare(b.name));
-  }, [data, userId, period, ramp]);
+  }, [data, userId, period, ramp, teamCfg]);
 
   return (
     <Card>

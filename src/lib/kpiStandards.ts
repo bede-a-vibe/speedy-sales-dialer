@@ -3,13 +3,12 @@
  * Productive hours are dials × 15 seconds + talk time (productiveDiallingHours,
  * changed 2 Dec 2026 from 25 seconds a dial + 5 minutes a booking). The
  * hours a day target is 7, set by Bede the same day. It is the number you
- * set; dials a day and meetings set a day are built from it (flowBand).
+ * set; every other count is built from it down one funnel (lib/teamTargets).
  *
  * The rate targets are benched on Bede's own cold calls over the 180 days to
  * 2 Dec 2026 (1,317 logged calls, 26 bookings): pick-up to conversation 24%,
- * bookings per pick-up 7%, bookings per productive hour 0.63, dials per
- * productive hour 49. Earlier ramp bands keep their old share of the day 91+
- * figure. Pick-up rate is NOT benched: setters cannot move it much, it only
+ * bookings per pick-up 7%, dials per productive hour 49. Earlier ramp bands
+ * are a share of the full figure. Pick-up rate is NOT benched: setters cannot move it much, it only
  * drops when calls are cut off before they ring out.
  *
  * The 15-minute idle cutoff only feeds the fallback for reps with no call
@@ -36,83 +35,42 @@ export const melbourneDayKey = (ms: number) => MELBOURNE_DAY.format(new Date(ms)
 /** 223 working days/yr after holidays + leave ÷ 12. Never 21.7. */
 export const PRODUCTIVE_DAYS_PER_MONTH = 18.6;
 
-/** Steady-state closes per show: the day 91+ close rate. */
-export const CLOSE_PER_SHOW = 0.25;
 export const WORKING_DAYS_PER_WEEK = 5;
 
-/**
- * Meetings set a day is not a target of its own: it is what the other targets
- * flow through to, productive hours a day × bookings per productive hour.
- */
-export function setsFlowThrough(hoursPerDay: number, booksPerHour: number | null): number | null {
-  return booksPerHour == null ? null : Math.round(hoursPerDay * booksPerHour * 10) / 10;
-}
-
-/**
- * Dials a day is not a target of its own either: productive hours a day ×
- * dials per productive hour.
- */
-export function dialsFlowThrough(hoursPerDay: number, dialsPerHour: number | null = DIALS_PER_PRODUCTIVE_HOUR): number | null {
-  return dialsPerHour == null ? null : Math.round(hoursPerDay * dialsPerHour);
-}
-
-// Day 91+ figures. Every other row flows from these three.
+// The two standard day 91+ inputs the setter funnel starts from (lib/teamTargets).
 export const SS_HOURS = 7;
-export const SS_BOOKS_PER_HOUR = 0.63;
 export const DIALS_PER_PRODUCTIVE_HOUR = 49;
-const SS_SHOW_RATE = 0.4;
-const ssRow = (metric: string, daily: number, digits: number) => {
-  const r = (n: number) => Math.round(n * 10 ** digits) / 10 ** digits;
-  // Whole-number rows (dials) stay whole across the week and month; the rest keep one decimal.
-  const p = (n: number) => (digits === 0 ? Math.round(n) : Math.round(n * 10) / 10);
-  return { metric, daily: r(daily), weekly: p(r(daily) * WORKING_DAYS_PER_WEEK), monthly: p(r(daily) * PRODUCTIVE_DAYS_PER_MONTH) };
-};
-const SS_SETS = SS_HOURS * SS_BOOKS_PER_HOUR;
 
-export const STEADY_STATE = [
-  ssRow("Productive dialling hours", SS_HOURS, 1),
-  { metric: "Dials per productive hour", daily: DIALS_PER_PRODUCTIVE_HOUR, weekly: DIALS_PER_PRODUCTIVE_HOUR, monthly: DIALS_PER_PRODUCTIVE_HOUR },
-  ssRow("Dials", SS_HOURS * DIALS_PER_PRODUCTIVE_HOUR, 0),
-  { metric: "Bookings per productive hour", daily: SS_BOOKS_PER_HOUR, weekly: SS_BOOKS_PER_HOUR, monthly: SS_BOOKS_PER_HOUR },
-  ssRow("Meetings set", SS_SETS, 1),
-  ssRow("Meetings showed", SS_SETS * SS_SHOW_RATE, 1),
-  ssRow("Deals closed", SS_SETS * SS_SHOW_RATE * CLOSE_PER_SHOW, 2),
-];
-
+/**
+ * A tenure band is a ramp, not a second set of targets. Each band says what
+ * share of the rep's FULL targets (Targets, Team KPIs) applies while they are
+ * that new; lib/teamTargets bandTargets() runs the same funnel on the scaled
+ * inputs. Day 91+ is 100% of everything, so the tenure numbers and the Team
+ * KPIs numbers can never disagree.
+ */
 export interface RampBand {
   label: string;
   fromDay: number;
   toDay: number;
-  hoursPerDay: number;
-  booksPerHour: number | null;
-  setsPerDay: number | null;
-  showRate: number | null;
-  minToPass: number | null;
-  /** Dials per productive hour. With hoursPerDay it builds dialsPerDay. */
-  dialsPerHour: number | null;
-  dialsPerDay: number | null;
-  pickupRate: number | null;
-  closeRate: number | null;
+  /** % of the full productive hours a day. */
+  hoursShare: number;
+  /** % of the full bookings per pick-up. null = no booking target yet (day 1). */
+  bookingShare: number | null;
+  /** % of the full show rates. null = no show target yet. */
+  showShare: number | null;
+  /** Minimum bookings per productive hour to pass, as a % of this band's own bookings per hour. */
+  passShare: number | null;
 }
 
-/**
- * Rebuilds the two built numbers on a band from what is set on it: dials a day
- * and meetings set a day. Productive hours a day is the number you set; these
- * follow it. Anything stored for them is ignored.
- */
-export function flowBand(b: RampBand): RampBand {
-  return { ...b, dialsPerDay: dialsFlowThrough(b.hoursPerDay, b.dialsPerHour), setsPerDay: setsFlowThrough(b.hoursPerDay, b.booksPerHour) };
-}
-
-// setsPerDay and dialsPerDay are filled in below from hours × bookings per hour and hours × dials
-// per hour, so they always flow through.
-export const RAMP: RampBand[] = ([
-  { label: "Day 1", fromDay: 1, toDay: 1, hoursPerDay: 3, booksPerHour: null, setsPerDay: null, showRate: null, minToPass: null, dialsPerDay: null, pickupRate: 30, closeRate: 25 },
-  { label: "Days 1–30", fromDay: 2, toDay: 30, hoursPerDay: SS_HOURS, booksPerHour: 0.23, setsPerDay: null, showRate: 20, minToPass: 0.18, dialsPerDay: null, pickupRate: 30, closeRate: 25 },
-  { label: "Days 31–60", fromDay: 31, toDay: 60, hoursPerDay: SS_HOURS, booksPerHour: 0.33, setsPerDay: null, showRate: 28, minToPass: 0.25, dialsPerDay: null, pickupRate: 30, closeRate: 25 },
-  { label: "Days 61–90", fromDay: 61, toDay: 90, hoursPerDay: SS_HOURS, booksPerHour: 0.5, setsPerDay: null, showRate: 35, minToPass: 0.39, dialsPerDay: null, pickupRate: 30, closeRate: 25 },
-  { label: "Day 91+", fromDay: 91, toDay: Infinity, hoursPerDay: SS_HOURS, booksPerHour: 0.63, setsPerDay: null, showRate: 40, minToPass: 0.46, dialsPerDay: null, pickupRate: 30, closeRate: 25 },
-] as RampBand[]).map((b) => flowBand({ ...b, dialsPerHour: DIALS_PER_PRODUCTIVE_HOUR }));
+// Shares carried over from the old ramp: bookings 0.33 / 0.47 / 0.72 / 0.9 an hour, show rate
+// 20 / 28 / 35 / 40%, minimum to pass 0.25 / 0.35 / 0.55 / 0.65, and 4 of 7.5 hours on day 1.
+export const RAMP: RampBand[] = [
+  { label: "Day 1", fromDay: 1, toDay: 1, hoursShare: 53, bookingShare: null, showShare: null, passShare: null },
+  { label: "Days 1–30", fromDay: 2, toDay: 30, hoursShare: 100, bookingShare: 37, showShare: 50, passShare: 76 },
+  { label: "Days 31–60", fromDay: 31, toDay: 60, hoursShare: 100, bookingShare: 52, showShare: 70, passShare: 74 },
+  { label: "Days 61–90", fromDay: 61, toDay: 90, hoursShare: 100, bookingShare: 80, showShare: 88, passShare: 76 },
+  { label: "Day 91+", fromDay: 91, toDay: Infinity, hoursShare: 100, bookingShare: 100, showShare: 100, passShare: 72 },
+];
 
 export function rampForTenure(startIso: string | null | undefined, now = new Date(), bands: RampBand[] = RAMP): { band: RampBand; day: number } {
   const day = startIso ? Math.max(1, Math.floor((now.getTime() - new Date(startIso).getTime()) / 86_400_000) + 1) : 91;
@@ -160,14 +118,6 @@ export function productiveHours(timestamps: number[]): number {
   return ms / 3_600_000;
 }
 
-
-export interface DailyTargets { hours: number; sets: number | null; showed: number | null; closed: number | null; booksPerHour: number | null; dials: number | null; pickupRate: number | null }
-
-export function dailyTargetsFor(band: RampBand): DailyTargets {
-  const sets = band.setsPerDay;
-  const showed = sets != null && band.showRate != null ? sets * (band.showRate / 100) : null;
-  return { hours: band.hoursPerDay, sets, showed, closed: showed != null ? showed * (band.closeRate != null ? band.closeRate / 100 : CLOSE_PER_SHOW) : null, booksPerHour: band.booksPerHour, dials: band.dialsPerDay ?? null, pickupRate: band.pickupRate ?? null };
-}
 
 /** Full-period multiplier: day = 1, week = 5, month = 18.6 productive days. */
 export function periodDays(period: "day" | "week" | "month"): number {
