@@ -13,7 +13,7 @@ import { isConversation } from "@/lib/conversations";
 import { melbourneDayKey, productiveHours, periodDays } from "@/lib/kpiStandards";
 import { useTeamTargets, useSaveTeamTargets } from "@/hooks/useKpiSettings";
 import { useIsAdmin } from "@/hooks/useUserRole";
-import { TARGET_FIELDS, buildFromHours, targetsFor, type RoleKey, type TargetKey, type TeamTargetsConfig, type Targets } from "@/lib/teamTargets";
+import { EMPTY_TARGETS, TARGET_FIELDS, buildFromHours, targetsFor, type RoleKey, type TargetKey, type TeamTargetsConfig, type Targets } from "@/lib/teamTargets";
 
 type Period = "day" | "week" | "month";
 const ANSWERED = new Set(["booked", "not_interested", "follow_up", "dnc", "gatekeeper", "disqualified"]);
@@ -113,7 +113,7 @@ function TargetsEditor({ reps }: { reps: { uid: string; name: string }[] }) {
     <Card>
       <CardHeader className="pb-2">
         <CardTitle className="flex items-center gap-2 text-base"><Settings2 className="h-5 w-5 text-primary" /> Set targets</CardTitle>
-        <CardDescription>Set productive hours a day and the per-hour rates: dials a day and meetings set a day are built from them and can't be typed. Set the role defaults, then override any box for one person — leave it blank (grey number) to use their role's default. Weekly = daily × 5, monthly = daily × 18.6.</CardDescription>
+        <CardDescription>One funnel, left to right. Type productive hours a day, dials per hour and the rates; every column marked built is worked out from the ones before it, so changing a number updates everything it feeds. Set the role defaults, then override any box for one person — leave it blank (grey number) to use their role's default. Weekly = daily × 5, monthly = daily × 18.6.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
         <div className="overflow-x-auto">
@@ -137,7 +137,7 @@ function TargetsEditor({ reps }: { reps: { uid: string; name: string }[] }) {
                       <SelectContent><SelectItem value="setter">Setter</SelectItem><SelectItem value="closer">Closer</SelectItem></SelectContent>
                     </Select>
                   </div>,
-                  "user", r.uid, { ...(Object.fromEntries(TARGET_FIELDS.map((f) => [f.key, null])) as Targets), ...(draft.roles[role] as any) },
+                  "user", r.uid, { ...EMPTY_TARGETS, ...(draft.roles[role] as any) },
                 );
               })}
             </tbody>
@@ -210,6 +210,7 @@ export function TeamKpis() {
       const qShowed = qDue.filter((b) => didShow(b));
       const closeBase = showed.filter((b) => b.appointment_outcome !== "disqualified");
       const actual: Record<TargetKey, number | null> = {
+        ...EMPTY_TARGETS,
         dialsPerDay: logs.length / worked,
         hoursPerDay: hours / worked,
         dialsPerHour: hours > 0.25 ? logs.length / hours : null,
