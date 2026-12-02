@@ -1,4 +1,5 @@
 import { Fragment, memo, useCallback, useEffect, useMemo, useState } from "react";
+import { useElementHeight } from "@/hooks/useElementHeight";
 import { Check, ChevronRight, Download, X } from "lucide-react";
 import { toast } from "sonner";
 import { ReportSection } from "@/components/reports/ReportSection";
@@ -837,6 +838,8 @@ export function FunnelTracker({ dateFrom, dateTo, callLogs, bookings, reschedule
     return { total, pairWinners: pairWinnersOf(columns, total) };
   }, [columns, days, daily, funnel]);
   const periodLabel = "Period total";
+  // Pinned under the header: the header's height moves as column labels wrap, so it is measured.
+  const [headRef, headHeight] = useElementHeight<HTMLTableSectionElement>();
 
   // Collapse state per month, remembered in this browser. Months nobody has
   // toggled follow the default: only the current month (or a lone month) open.
@@ -965,7 +968,7 @@ export function FunnelTracker({ dateFrom, dateTo, callLogs, bookings, reschedule
 
       <div className="max-h-[70vh] overflow-auto rounded-md border border-border">
         <table className="min-w-full border-separate border-spacing-0 text-xs">
-          <thead>
+          <thead ref={headRef}>
             <tr>
               <th rowSpan={2} className="sticky left-0 top-0 z-30 min-w-[120px] border-b border-r border-border bg-card px-2 py-1.5 text-left font-medium text-muted-foreground">
                 Day
@@ -997,8 +1000,8 @@ export function FunnelTracker({ dateFrom, dateTo, callLogs, bookings, reschedule
           </thead>
           <tbody>
             {rows.length > 0 ? (
-              <tr data-period-total className="bg-primary/20">
-                <td className="sticky left-0 z-10 border-b-2 border-r border-border bg-solid-primary-20 px-2 py-1.5 font-bold whitespace-nowrap">
+              <tr data-period-total>
+                <td style={{ top: headHeight }} className="sticky left-0 z-[16] border-b-2 border-r border-border bg-solid-primary-25 px-2 py-1.5 font-bold whitespace-nowrap">
                   {periodLabel}
                 </td>
                 {columns.map((c, i) => {
@@ -1006,8 +1009,9 @@ export function FunnelTracker({ dateFrom, dateTo, callLogs, bookings, reschedule
                   return (
                     <td
                       key={c.key}
+                      style={{ top: headHeight }}
                       className={cn(
-                        "border-b-2 border-border px-1.5 py-1.5 text-center font-mono font-bold tabular-nums",
+                        "sticky z-[15] border-b-2 border-border bg-solid-primary-20 px-1.5 py-1.5 text-center font-mono font-bold tabular-nums",
                         sectionStart.has(c.key) && "border-l",
                         periodTotal.pairWinners.has(c.key) && "text-emerald-700 dark:text-emerald-300",
                         c.fmt === "check" && v === false && "text-red-600 dark:text-red-400",

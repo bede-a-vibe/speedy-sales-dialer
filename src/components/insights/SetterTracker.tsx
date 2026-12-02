@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useMemo, useState } from "react";
+import { useElementHeight } from "@/hooks/useElementHeight";
 import { ChevronRight } from "lucide-react";
 import { ReportSection } from "@/components/reports/ReportSection";
 import { Button } from "@/components/ui/button";
@@ -297,15 +298,19 @@ export function SetterTracker({ dateFrom, dateTo, callLogs, bookings, reschedule
     return out;
   }, []);
 
-  const cells = (s: SetterStats, level: Level, sub = false) =>
+  // The period total stays pinned under the header; its height moves as labels wrap, so it is measured.
+  const [headRef, headHeight] = useElementHeight<HTMLTableSectionElement>();
+  const cells = (s: SetterStats, level: Level, sub = false, pinned = false) =>
     COLS.map((c) => {
       const v = c.value(s, level);
       const empty = v == null || v === 0;
       return (
         <td
           key={c.key}
+          style={pinned ? { top: headHeight } : undefined}
           className={cn(
             "border-b border-border px-1.5 py-1 text-center font-mono tabular-nums whitespace-nowrap",
+            pinned && "sticky z-[15] bg-solid-primary-20",
             sectionStart.has(c.key) && "border-l",
             level !== "day" && !sub && "font-semibold",
             sub && "py-0.5 text-[11px]",
@@ -350,7 +355,7 @@ export function SetterTracker({ dateFrom, dateTo, callLogs, bookings, reschedule
       </div>
       <div className="max-h-[75vh] overflow-auto rounded-md border border-border">
         <table className="min-w-full border-separate border-spacing-0 text-xs">
-          <thead>
+          <thead ref={headRef}>
             <tr>
               <th rowSpan={2} className="sticky left-0 top-0 z-30 min-w-[150px] border-b border-r border-border bg-card px-2 py-1.5 text-left font-medium text-muted-foreground">
                 Day
@@ -385,8 +390,8 @@ export function SetterTracker({ dateFrom, dateTo, callLogs, bookings, reschedule
           </thead>
           <tbody>
             {months.length > 0 ? (
-              <tr className={cn("bg-primary/20", selected === ALL && "cursor-pointer")} onClick={selected === ALL ? () => setOpen({ [RANGE_KEY]: !rangeOpen }) : undefined}>
-                <td className={cn(stickyDay, "bg-solid-primary-25 px-1 font-semibold")}>
+              <tr className={cn(selected === ALL && "cursor-pointer")} onClick={selected === ALL ? () => setOpen({ [RANGE_KEY]: !rangeOpen }) : undefined}>
+                <td style={{ top: headHeight }} className={cn(stickyDay, "z-[16] bg-solid-primary-25 px-1 font-semibold")}>
                   {selected === ALL ? (
                     <button type="button" aria-expanded={rangeOpen} className="flex items-center gap-1 rounded-sm px-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                       <ChevronRight className={cn("h-3.5 w-3.5 shrink-0 transition-transform", rangeOpen && "rotate-90")} aria-hidden="true" />
@@ -396,7 +401,7 @@ export function SetterTracker({ dateFrom, dateTo, callLogs, bookings, reschedule
                     <span className="px-1">Period total</span>
                   )}
                 </td>
-                {cells(total(months.flatMap((m) => m.days)), "range")}
+                {cells(total(months.flatMap((m) => m.days)), "range", false, true)}
               </tr>
             ) : null}
             {months.length > 0 && rangeOpen ? setterRows(months.flatMap((m) => m.days), "range", total(months.flatMap((m) => m.days))) : null}

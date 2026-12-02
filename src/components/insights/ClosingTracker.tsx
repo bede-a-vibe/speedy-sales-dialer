@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useMemo, useState } from "react";
+import { useElementHeight } from "@/hooks/useElementHeight";
 import { ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useQuery } from "@tanstack/react-query";
@@ -704,7 +705,9 @@ export function ClosingTracker({ dateFrom, dateTo, bookings, rescheduleSlots = [
   const setAllOpen = (open: boolean) =>
     setOpen(Object.fromEntries(months.flatMap((m) => [[m.month, open], ...m.weeks.map((w) => [weekKey(w[0]), open])])));
 
-  const cells = (b: Bundle | undefined, level: "range" | "month" | "week" | "day") =>
+  // The period total stays pinned under the header; its height moves as labels wrap, so it is measured.
+  const [headRef, headHeight] = useElementHeight<HTMLTableSectionElement>();
+  const cells = (b: Bundle | undefined, level: "range" | "month" | "week" | "day", pinned = false) =>
     metrics.map(({ section, row }) => {
       const v = row.value(b ?? EMPTY_BUNDLE);
       const empty = v === null || v === 0;
@@ -712,8 +715,10 @@ export function ClosingTracker({ dateFrom, dateTo, bookings, rescheduleSlots = [
       return (
         <td
           key={`${section}|${row.label}`}
+          style={pinned ? { top: headHeight } : undefined}
           className={cn(
             "border-b border-border px-1.5 py-1 text-center font-mono tabular-nums whitespace-nowrap",
+            pinned && "sticky z-[15] bg-solid-primary-20",
             sectionStart.has(`${section}|${row.label}`) && "border-l",
             total && "font-semibold",
             empty ? "text-muted-foreground/50" : "text-foreground",
@@ -772,7 +777,7 @@ export function ClosingTracker({ dateFrom, dateTo, bookings, rescheduleSlots = [
       </div>
       <div className="max-h-[75vh] overflow-auto rounded-md border border-border">
         <table className="min-w-full border-separate border-spacing-0 text-xs">
-          <thead>
+          <thead ref={headRef}>
             <tr>
               <th rowSpan={2} className="sticky left-0 top-0 z-30 min-w-[150px] border-b border-r border-border bg-card px-2 py-1.5 text-left font-medium text-muted-foreground">
                 Day
@@ -808,9 +813,9 @@ export function ClosingTracker({ dateFrom, dateTo, bookings, rescheduleSlots = [
           </thead>
           <tbody>
             {months.length > 0 ? (
-              <tr className="bg-primary/20">
-                <td className={cn(stickyDay, "bg-solid-primary-25 font-semibold")}>Period total</td>
-                {cells(stats.get("range"), "range")}
+              <tr>
+                <td style={{ top: headHeight }} className={cn(stickyDay, "z-[16] bg-solid-primary-25 font-semibold")}>Period total</td>
+                {cells(stats.get("range"), "range", true)}
               </tr>
             ) : null}
             {months.map((m) => {
