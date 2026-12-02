@@ -49,7 +49,10 @@ describe("Setters tab, All setters", () => {
     // Period total and October are closed: one line each, no setter lines under them.
     const range = screen.getByRole("button", { name: "Period total" }).closest("tr")!;
     expect(cell(range, dialsCol)).toHaveTextContent("14");
-    expect(cell(range.nextElementSibling!, 0)).toHaveTextContent("Oct 2026 total");
+    expect(range.nextElementSibling).toBeNull();
+    // The period block is its own pinned table body; the months follow in the next one.
+    expect(range.parentElement).toHaveAttribute("data-period-block");
+    expect(cell(range.parentElement!.nextElementSibling!.firstElementChild!, 0)).toHaveTextContent("Oct 2026 total");
     const oct = screen.getByRole("button", { name: "Oct 2026 total" }).closest("tr")!;
     expect(cell(oct.nextElementSibling!, 0)).toHaveTextContent("Nov 2026 total");
 
