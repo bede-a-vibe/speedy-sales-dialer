@@ -26,12 +26,16 @@ type Mode = "count" | "rate";
 
 /**
  * Dashboard: when a setter has the most conversations (2 minutes or more) and
- * books the most meetings, by weekday and hour. One line until opened, so the
- * 90 days of calls only load for people who open it.
+ * books the most meetings, by weekday and hour. Open by default for setters;
+ * one line for everyone else, so the 90 days of calls only load when wanted.
  */
 export function BestHoursSection() {
+  const { user } = useAuth();
+  const { data: plans = [] } = useRepCompPlans();
+  // Open by default for setters on a pay plan (Ben, Lachlan); everyone else opens it themselves.
+  const isSetter = !!user && plans.some((p) => p.role === "setter" && p.user_id === user.id);
   return (
-    <DashboardFold id="best-hours" title="My best hours" summary="When you have the most 2-minute conversations and book the most meetings">
+    <DashboardFold id="best-hours" defaultOpen={isSetter} title="My best hours" summary="When you have the most 2-minute conversations and book the most meetings">
       <BestHoursPanel />
     </DashboardFold>
   );

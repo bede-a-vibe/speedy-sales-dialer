@@ -24,11 +24,27 @@ function writeOpen(id: string, open: boolean) {
 
 /**
  * A Dashboard section that stays one line until it is opened. Closed by
- * default; each person's browser remembers which ones they keep open. The
+ * default (unless defaultOpen); each person's browser remembers which ones they keep open. The
  * content only mounts when open, so closed sections fetch nothing.
  */
-export function DashboardFold({ id, title, summary, children }: { id: string; title: string; summary: string; children: ReactNode }) {
-  const [open, setOpen] = useState(() => readOpen()[id] ?? false);
+export function DashboardFold({
+  id,
+  title,
+  summary,
+  children,
+  defaultOpen = false,
+}: {
+  id: string;
+  title: string;
+  summary: string;
+  children: ReactNode;
+  /** Open until the person closes it themselves. May turn true after the first render (it can depend on a loaded role). */
+  defaultOpen?: boolean;
+}) {
+  // The person's own choice, once they have made one; until then the default decides.
+  const [choice, setChoice] = useState<boolean | undefined>(() => readOpen()[id]);
+  const open = choice ?? defaultOpen;
+  const setOpen = setChoice;
   const toggle = () => {
     setOpen(!open);
     writeOpen(id, !open);
