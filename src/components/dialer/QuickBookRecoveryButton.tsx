@@ -16,11 +16,14 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useDefaultCloser } from "@/hooks/usePipelineItems";
 import { cn } from "@/lib/utils";
+import { getLeadLocalTime } from "@/lib/callingCompliance";
+import { BOOKING_TIME_ZONES, browserTimeZone, formatInZone, zonedWallTimeToDate } from "@/lib/bookingTimeZone";
 import { BookingQualifierFields, qualifierBookingFields, qualifierContactUpdate, qualifierFromContact, qualifierMissing, type BookingQualifier } from "@/components/pipelines/BookingQualifierFields";
 
 interface QuickBookRecoveryButtonProps {
@@ -47,6 +50,9 @@ export function QuickBookRecoveryButton({ contactId, contactName, onRecovered }:
     return d;
   });
   const [time, setTime] = useState<string>("10:00");
+  // Zone the appointment time is typed in. Starts on this computer's zone.
+  const localZone = browserTimeZone();
+  const [timeZone, setTimeZone] = useState<string>(localZone);
   const [callDate, setCallDate] = useState<Date | undefined>(() => new Date());
   const [callTime, setCallTime] = useState<string>(() => {
     const d = new Date();
@@ -59,7 +65,7 @@ export function QuickBookRecoveryButton({ contactId, contactName, onRecovered }:
     queryKey: ["contact-tier-inputs", contactId],
     enabled: open,
     queryFn: async () => {
-      const { data, error } = await supabase.from("contacts").select("team_size, monthly_revenue").eq("id", contactId).maybeSingle();
+      const { data, error } = await supabase.from("contacts").select("team_size, monthly_revenue, state").eq("id", contactId).maybeSingle();
       if (error) throw error;
       return data;
     },
@@ -68,6 +74,20 @@ export function QuickBookRecoveryButton({ contactId, contactName, onRecovered }:
   useEffect(() => {
     if (open) setBookingQualifier(qualifierFromContact(tierContact));
   }, [open, tierContact]);
+
+  const leadLocal = getLeadLocalTime(tierContact?.state ?? null);
+  const leadZone = leadLocal.stateKnown ? leadLocal.tz : null;
+  const zoneOptions = BOOKING_TIME_ZONES.some((z) => z.tz === localZone)
+    ? BOOKING_TIME_ZONES
+    : [{ tz: localZone, label: localZone.split("/").pop()?.replace(/_/g, " ") ?? localZone }, ...BOOKING_TIME_ZONES];
+
+  /** The appointment instant: the picked date and time, read in the chosen zone. */
+  const scheduledAt = (): Date | null => {
+    if (!date) return null;
+    const [hours, minutes] = time.split(":").map((n) => Number(n) || 0);
+    return zonedWallTimeToDate(timeZone, date.getFullYear(), date.getMonth() + 1, date.getDate(), hours, minutes);
+  };
+  const previewAt = scheduledAt();
 
   const handleSubmit = async () => {
     if (!user) {
@@ -79,9 +99,8 @@ export function QuickBookRecoveryButton({ contactId, contactName, onRecovered }:
       return;
     }
 
-    const [hours, minutes] = time.split(":").map((n) => Number(n) || 0);
-    const scheduled = new Date(date);
-    scheduled.setHours(hours, minutes, 0, 0);
+    const scheduled = scheduledAt();
+    if (!scheduled) return;
 
     if (!callDate) {
       toast.error("Pick the call time.");
@@ -276,6 +295,29 @@ export function QuickBookRecoveryButton({ contactId, contactName, onRecovered }:
                   className="mt-1"
                 />
               </div>
+            </div>
+
+            <div>
+              <Label className="text-xs uppercase tracking-widest text-muted-foreground">Appointment time zone</Label>
+              <Select value={timeZone} onValueChange={setTimeZone}>
+                <SelectTrigger className="mt-1">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {zoneOptions.map((z) => (
+                    <SelectItem key={z.tz} value={z.tz}>
+                      {z.label}
+                      {z.tz === localZone ? " · your time" : ""}
+                      {z.tz === leadZone ? " · lead's time" : ""}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {previewAt && timeZone !== localZone && (
+                <p className="mt-1 text-[11px] text-muted-foreground">
+                  That is {formatInZone(previewAt, localZone)} your time.
+                </p>
+              )}
             </div>
 
             <BookingQualifierFields value={bookingQualifier} onChange={setBookingQualifier} />
