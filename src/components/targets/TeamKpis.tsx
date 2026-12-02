@@ -255,8 +255,9 @@ export function TeamKpis() {
               const total = (k: TargetKey) => (a[k] == null ? null : a[k]! * r.worked);
               const full = (k: TargetKey) => (t[k] == null ? null : t[k]! * days);
               const pace = (k: TargetKey) => (t[k] == null ? null : t[k]! * r.worked);
-              // Biggest shortfall among the conversation rates = what to work on.
-              const gaps = TARGET_FIELDS.filter((f) => f.kind === "rate" && t[f.key] != null && a[f.key] != null && a[f.key]! < t[f.key]!)
+              // Biggest shortfall among the conversation rates = what to work on. Pick-up rate is
+              // left out: a setter cannot move it much, it only drops if calls are cut off early.
+              const gaps = TARGET_FIELDS.filter((f) => f.kind === "rate" && f.key !== "pickupRate" && t[f.key] != null && a[f.key] != null && a[f.key]! < t[f.key]!)
                 .map((f) => ({ f, gap: 1 - a[f.key]! / t[f.key]! })).sort((x, y) => y.gap - x.gap);
               const bookTarget = t.bookingsPerDay;
               const realRate = r.totals.dials > 0 ? r.totals.bookings / r.totals.dials : 0;
