@@ -70,8 +70,8 @@ export interface DiagBand { key: DiagKey; label: string; target: number | null; 
 export const DIAGNOSTICS: DiagBand[] = [
   { key: "dials_per_hour", label: "Dials per productive hour", target: 50, below: 35, above: 70, unit: "/hr", note: "Over 70 = list-burning" },
   { key: "pickup_rate", label: "Pickup rate", target: 30, below: 25, unit: "%", note: "Measured" },
-  // No band yet: the old 68% target was set when a conversation meant 15 seconds of talk time.
-  { key: "pickup_to_conversation", label: "Pickup → conversation (2 min+)", target: null, below: null, unit: "%", note: "2 minutes or more of talk time. No target set yet" },
+  // Target set by Bede, 2 Dec 2026. No alert threshold given, so the row shows the target and never alerts.
+  { key: "pickup_to_conversation", label: "Pickup → conversation (2 min+)", target: 30, below: null, unit: "%", note: "2 minutes or more of talk time" },
   { key: "bookings_per_pickup", label: "Bookings per pickup", target: 6, below: 4, unit: "%", note: "Measured" },
   { key: "showed_to_qualified", label: "Showed → qualified", target: 85, below: 80, unit: "%", note: "Measured from booked calls" },
 ];
