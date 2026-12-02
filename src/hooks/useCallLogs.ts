@@ -79,13 +79,10 @@ export async function prefetchContactCallLogs(queryClient: QueryClient, contactI
   });
 }
 
-/**
- * Weekly call logs for Team Leaderboard — server-filtered to current week (Monday–Sunday local time).
- */
-export function useWeeklyCallLogs() {
-  const queryClient = useQueryClient();
+export type WeeklyRepStats = { userId: string; name: string; calls: number; booked: number };
 
-  const now = new Date();
+/** Monday 00:00 to Sunday 23:59:59 of the current week, local time. */
+export function currentWeekRange(now = new Date()) {
   const day = now.getDay(); // 0=Sun … 6=Sat
   const diffToMonday = day === 0 ? -6 : 1 - day;
   const monday = new Date(now);
@@ -96,6 +93,64 @@ export function useWeeklyCallLogs() {
   sunday.setDate(monday.getDate() + 6);
   sunday.setHours(23, 59, 59, 999);
 
+  return { monday, sunday };
+}
+
+/**
+ * Per-rep calls and booked calls for the current week, for the Team Leaderboard.
+ *
+ * Calls are counted by the database (one count per rep), never by pulling rows:
+ * a row fetch is capped at 1,000 and the team passes that by Tuesday, which
+ * made the board show only the latest 1,000 calls. Booked calls are few, and
+ * are still read in pages so no cap can cut them off either.
+ */
+export async function fetchWeeklyRepStats(fromISO: string, toISO: string): Promise<WeeklyRepStats[]> {
+  const { data: profiles, error: profilesError } = await supabase
+    .from("profiles")
+    .select("user_id, display_name")
+    .order("user_id");
+  if (profilesError) throw profilesError;
+
+  const bookedByUser = new Map<string, number>();
+  for (let from = 0; ; from += BATCH_SIZE) {
+    const { data, error } = await supabase
+      .from("call_logs")
+      .select("id, user_id")
+      .eq("outcome", "booked")
+      .gte("created_at", fromISO)
+      .lte("created_at", toISO)
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(from, from + BATCH_SIZE - 1);
+    if (error) throw error;
+    for (const row of data ?? []) bookedByUser.set(row.user_id, (bookedByUser.get(row.user_id) ?? 0) + 1);
+    if (!data || data.length < BATCH_SIZE) break;
+  }
+
+  const rows = await Promise.all(
+    (profiles ?? []).map(async (profile) => {
+      const { count, error } = await supabase
+        .from("call_logs")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", profile.user_id)
+        .gte("created_at", fromISO)
+        .lte("created_at", toISO);
+      if (error) throw error;
+      return {
+        userId: profile.user_id,
+        name: profile.display_name || "Unknown",
+        calls: count ?? 0,
+        booked: bookedByUser.get(profile.user_id) ?? 0,
+      };
+    }),
+  );
+
+  return rows.filter((row) => row.calls > 0);
+}
+
+export function useWeeklyRepStats() {
+  const queryClient = useQueryClient();
+  const { monday, sunday } = currentWeekRange();
   const mondayISO = monday.toISOString();
   const sundayISO = sunday.toISOString();
 
@@ -118,16 +173,7 @@ export function useWeeklyCallLogs() {
 
   return useQuery({
     queryKey: ["weekly-call-logs", mondayISO.slice(0, 10)],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("call_logs")
-        .select("id, user_id, outcome, created_at")
-        .gte("created_at", mondayISO)
-        .lte("created_at", sundayISO)
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      return data;
-    },
+    queryFn: () => fetchWeeklyRepStats(mondayISO, sundayISO),
     refetchInterval: 30_000,
   });
 }
