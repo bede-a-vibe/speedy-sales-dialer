@@ -6,7 +6,6 @@ import { AnalyticsKpiTile } from "./AnalyticsKpiTile";
 import { EndToEndFunnel } from "@/components/funnel/EndToEndFunnel";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { ReportMetrics } from "@/lib/reportMetrics";
-import type { FunnelMetrics } from "@/lib/funnelMetrics";
 import { getMonthlyTrend, getSegmentRows } from "@/lib/analyticsMetrics";
 
 const aud = (n: number) => n.toLocaleString("en-AU", { style: "currency", currency: "AUD", maximumFractionDigits: 0 });
@@ -14,14 +13,13 @@ const audP = (n: number) => n.toLocaleString("en-AU", { style: "currency", curre
 
 interface Props {
   metrics: ReportMetrics;
-  funnel: FunnelMetrics;
   callLogs: any[];
   bookings: any[];
   from: string;
   to: string;
 }
 
-export function SummaryTab({ metrics, funnel, callLogs, bookings, from, to }: Props) {
+export function SummaryTab({ metrics, callLogs, bookings, from, to }: Props) {
   const trend = useMemo(() => getMonthlyTrend(callLogs, bookings, from, to), [callLogs, bookings, from, to]);
   const byIndustry = useMemo(() => getSegmentRows(callLogs, bookings, "industry", from, to).slice(0, 8), [callLogs, bookings, from, to]);
   const byState = useMemo(() => getSegmentRows(callLogs, bookings, "state", from, to).slice(0, 8), [callLogs, bookings, from, to]);
@@ -34,7 +32,7 @@ export function SummaryTab({ metrics, funnel, callLogs, bookings, from, to }: Pr
       {/* Headline row */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         <AnalyticsKpiTile label="Dials" value={metrics.dialer.dials} accent="primary" sublabel={`${metrics.dialer.uniqueLeadsDialed.toLocaleString()} unique leads`} />
-        <AnalyticsKpiTile label="Conversations" value={metrics.dialer.conversations} sublabel="reached connection" />
+        <AnalyticsKpiTile label="Conversations" value={metrics.dialer.conversations} sublabel="2 min+ talk time" />
         <AnalyticsKpiTile label="Bookings" value={metrics.bookingsMade.totalBookingsMade} sublabel={`${metrics.bookingsMade.newBookings} new`} />
         <AnalyticsKpiTile label="Showed" value={setter.showed} sublabel={`${setter.showUpRate}% show rate`} />
         <AnalyticsKpiTile label="Closed" value={sales.closes} accent="success" sublabel={`${setter.closeRate}% close rate`} />
@@ -52,7 +50,7 @@ export function SummaryTab({ metrics, funnel, callLogs, bookings, from, to }: Pr
       </div>
 
       {/* Funnel */}
-      <EndToEndFunnel metrics={metrics} funnel={funnel} />
+      <EndToEndFunnel metrics={metrics} />
 
       {/* Monthly trend */}
       <div className="rounded-lg border border-border bg-background p-4">

@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchProductiveHours } from "@/lib/dialpadHours";
+import { isConversation } from "@/lib/conversations";
 import { melbourneDayKey, productiveHours, periodDays } from "@/lib/kpiStandards";
 import { useTeamTargets, useSaveTeamTargets } from "@/hooks/useKpiSettings";
 import { useIsAdmin } from "@/hooks/useUserRole";
@@ -44,22 +45,13 @@ function useData(period: Period) {
         logs.push(...(data ?? []));
         if (!data || data.length < 1000) break;
       }
-      const [profiles, booked, dp, scores, reviews] = await Promise.all([
+      const [profiles, booked, dp] = await Promise.all([
         supabase.from("profiles").select("user_id, display_name, email, is_active"),
         supabase.from("pipeline_items").select("created_by, assigned_user_id, appointment_outcome, is_qualified, created_at, scheduled_for, resolved_bucket")
           .eq("pipeline_type", "booked").gte("created_at", since),
         fetchProductiveHours(since),
-        supabase.from("call_scores").select("call_log_id, stage_problem_solution, stage_solution_commit, call_logs!inner(user_id)").gte("created_at", since).limit(5000),
-        supabase.from("call_reviews").select("call_log_id, stage_problem_solution, stage_solution_commit").gte("created_at", since).limit(5000),
       ]);
-      const stages = new Map<string, any>();
-      for (const r of (scores.data ?? []) as any[]) stages.set(r.call_log_id, { ...r, user_id: r.call_logs?.user_id });
-      for (const r of (reviews.data ?? []) as any[]) {
-        const b = stages.get(r.call_log_id); if (!b) continue;
-        if (r.stage_problem_solution != null) b.stage_problem_solution = r.stage_problem_solution;
-        if (r.stage_solution_commit != null) b.stage_solution_commit = r.stage_solution_commit;
-      }
-      return { logs, profiles: (profiles.data ?? []) as any[], booked: (booked.data ?? []) as any[], dp, stages: [...stages.values()] };
+      return { logs, profiles: (profiles.data ?? []) as any[], booked: (booked.data ?? []) as any[], dp };
     },
   });
 }
@@ -193,16 +185,13 @@ export function TeamKpis() {
         const dk = melbourneDayKey(ms);
         (perDay.get(dk) ?? perDay.set(dk, []).get(dk)!).push(ms);
         if (ANSWERED.has(l.outcome)) pickups++;
-        if ((l.dialpad_talk_time_seconds ?? 0) >= 120) conv++;
+        if (isConversation(l)) conv++;
         if (l.outcome === "booked") bookings++;
       }
       const dp = data.dp.get(uid);
       let hours = 0;
       if (dp) hours = dp.hours; else for (const ts of perDay.values()) hours += productiveHours(ts);
       const worked = Math.max(1, dp ? dp.days : perDay.size);
-      const st = data.stages.filter((s) => s.user_id === uid);
-      const reachedProblem = st.filter((s) => s.stage_problem_solution != null);
-      const reachedSolution = st.filter((s) => s.stage_solution_commit != null);
       const mine = data.booked.filter((b) => (role === "closer" ? b.assigned_user_id : b.created_by) === uid);
       const judged = mine.filter((b) => b.is_qualified != null);
       const qualified = mine.filter((b) => b.is_qualified === true);
@@ -216,9 +205,6 @@ export function TeamKpis() {
         hoursPerDay: hours / worked,
         pickupRate: pct(pickups, logs.length),
         convRate: pct(conv, pickups),
-        problemRate: pct(reachedProblem.length, st.length),
-        solutionRate: pct(reachedProblem.filter((s) => s.stage_problem_solution).length, reachedProblem.length),
-        commitRate: pct(reachedSolution.filter((s) => s.stage_solution_commit).length, reachedSolution.length),
         bookingsPerDay: (role === "closer" ? mine.length : bookings) / worked,
         bookingsPerPickup: pct(bookings, pickups),
         qualifiedRate: pct(qualified.length, judged.length),
@@ -292,8 +278,8 @@ export function TeamKpis() {
                     </div>
 
                     <div className="space-y-1">
-                      <p className="text-[10px] font-mono uppercase tracking-widest text-primary">Conversation stages</p>
-                      {(["pickupRate", "convRate", "problemRate", "solutionRate", "commitRate", "bookingsPerPickup"] as TargetKey[]).map((k) => (
+                      <p className="text-[10px] font-mono uppercase tracking-widest text-primary">Conversations</p>
+                      {(["pickupRate", "convRate", "bookingsPerPickup"] as TargetKey[]).map((k) => (
                         <MetricRow key={k} label={TARGET_FIELDS.find((f) => f.key === k)!.label} actual={a[k]} target={t[k]} unit="%" />
                       ))}
                     </div>

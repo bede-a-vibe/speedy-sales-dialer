@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { getReportMetrics, shiftDateKey, todayDateKey, toDateKey, type ReportBookingItem, type ReportCallLog } from "@/lib/reportMetrics";
-import { computeFunnel, filterFunnelLogs } from "@/lib/funnelMetrics";
+import { filterFunnelLogs } from "@/lib/funnelMetrics";
 import { tallyDialEconomics, type DialEconomicsDeal } from "@/hooks/useDialEconomics";
 import { STAT_CATALOG_BY_ID } from "@/lib/funnelStatsCatalog";
 import { EndToEndFunnel } from "@/components/funnel/EndToEndFunnel";
@@ -105,10 +105,12 @@ describe("3. End-to-End funnel: Showed is first meetings by meeting date", () =>
     expect(STAT_CATALOG_BY_ID.get("showed_qualified_rate")?.label).toBe("Qualified share of shows");
   });
 
-  it("renders Showed from first meetings with its own show-up rate, and Call Commitment", () => {
-    render(<EndToEndFunnel metrics={metrics} funnel={computeFunnel([])} />);
-    expect(screen.getByText("Call Commitment")).toBeTruthy();
-    expect(screen.queryByText("Verbal Commitment")).toBeNull();
+  it("renders Showed from first meetings with its own show-up rate, and no call stages", () => {
+    render(<EndToEndFunnel metrics={metrics} />);
+    for (const gone of ["Call Commitment", "Verbal Commitment", "Problem Awareness", "Solution Awareness"]) {
+      expect(screen.queryByText(gone)).toBeNull();
+    }
+    expect(screen.getByText("Conversations")).toBeTruthy();
     expect(screen.getByText("first meetings, by meeting date")).toBeTruthy();
     // label div -> label column -> the stage row
     const showedRow = screen.getByText("Showed").parentElement!.parentElement!;

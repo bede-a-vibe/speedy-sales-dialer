@@ -1,7 +1,6 @@
 import { StatCard } from "@/components/StatCard";
 import { formatDurationSeconds } from "@/lib/duration";
 import type { ReportMetrics } from "@/lib/reportMetrics";
-import { CONVERSATION_TAGGING_LAUNCH_LABEL } from "@/data/constants";
 
 interface HeadlineKpiStripProps {
   metrics: ReportMetrics;
@@ -9,12 +8,8 @@ interface HeadlineKpiStripProps {
 
 export function HeadlineKpiStrip({ metrics }: HeadlineKpiStripProps) {
   const { dialer, bookingsMade } = metrics;
-  const convoBooking = dialer.conversationToBookingRate; // number | null
-  const convoSubtext = convoBooking === null
-    ? `No data before ${CONVERSATION_TAGGING_LAUNCH_LABEL}`
-    : dialer.conversationMetricsScoped
-      ? `Since ${CONVERSATION_TAGGING_LAUNCH_LABEL}`
-      : "since tagging live";
+  const convoBooking = dialer.conversationToBookingRate;
+  const convoSubtext = "bookings ÷ conversations";
 
   return (
     <div className="space-y-2">
@@ -32,7 +27,7 @@ export function HeadlineKpiStrip({ metrics }: HeadlineKpiStripProps) {
           compact
           label="Conversations"
           value={dialer.conversations}
-          subtext="reached connection"
+          subtext="2 min+ talk time"
         />
         <StatCard
           compact
@@ -51,7 +46,7 @@ export function HeadlineKpiStrip({ metrics }: HeadlineKpiStripProps) {
         <StatCard
           compact
           label="Conversation → Booking"
-          value={convoBooking === null ? "—" : `${convoBooking}%`}
+          value={`${convoBooking}%`}
           subtext={convoSubtext}
         />
         <StatCard

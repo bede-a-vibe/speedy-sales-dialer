@@ -4,8 +4,8 @@
  * Rates are percentages. Stored in kpi_settings under key "team_targets".
  */
 export type TargetKey =
-  | "dialsPerDay" | "hoursPerDay" | "pickupRate" | "convRate" | "problemRate" | "solutionRate"
-  | "commitRate" | "bookingsPerDay" | "bookingsPerPickup" | "qualifiedRate" | "showRate"
+  | "dialsPerDay" | "hoursPerDay" | "pickupRate" | "convRate"
+  | "bookingsPerDay" | "bookingsPerPickup" | "qualifiedRate" | "showRate"
   | "qualifiedShowRate" | "closeRate";
 
 export type Targets = Record<TargetKey, number | null>;
@@ -21,10 +21,8 @@ export const TARGET_FIELDS: { key: TargetKey; label: string; unit: "" | "%"; kin
   { key: "dialsPerDay", label: "Dials / day", unit: "", kind: "count" },
   { key: "hoursPerDay", label: "Productive hrs / day", unit: "", kind: "count" },
   { key: "pickupRate", label: "Pick-up rate", unit: "%", kind: "rate" },
-  { key: "convRate", label: "Pick-up → conversation", unit: "%", kind: "rate" },
-  { key: "problemRate", label: "Conversation → problem", unit: "%", kind: "rate" },
-  { key: "solutionRate", label: "Problem → solution", unit: "%", kind: "rate" },
-  { key: "commitRate", label: "Solution → commitment", unit: "%", kind: "rate" },
+  // A conversation is a call with 2 minutes or more of talk time (lib/conversations).
+  { key: "convRate", label: "Pick-up → conversation (2 min+)", unit: "%", kind: "rate" },
   { key: "bookingsPerDay", label: "Meetings set / day", unit: "", kind: "count" },
   { key: "bookingsPerPickup", label: "Bookings per pick-up", unit: "%", kind: "rate" },
   { key: "qualifiedRate", label: "Qualified bookings", unit: "%", kind: "rate" },
@@ -37,7 +35,7 @@ const EMPTY = Object.fromEntries(TARGET_FIELDS.map((f) => [f.key, null])) as Tar
 
 export const DEFAULT_CONFIG: TeamTargetsConfig = {
   roles: {
-    setter: { dialsPerDay: 375, hoursPerDay: 7.5, pickupRate: 30, convRate: 68, problemRate: 36, solutionRate: 50, commitRate: 80, bookingsPerDay: 6.75, bookingsPerPickup: 6, qualifiedRate: 85, showRate: 40, qualifiedShowRate: 50, closeRate: 25 },
+    setter: { dialsPerDay: 375, hoursPerDay: 7.5, pickupRate: 30, convRate: 68, bookingsPerDay: 6.75, bookingsPerPickup: 6, qualifiedRate: 85, showRate: 40, qualifiedShowRate: 50, closeRate: 25 },
     closer: { showRate: 40, qualifiedShowRate: 50, closeRate: 25, qualifiedRate: 85 },
   },
   userRole: {},

@@ -13,6 +13,7 @@
  * units sold and cash.
  */
 import { ANSWERED_OUTCOMES, type ReportCallLog } from "@/lib/reportMetrics";
+import { isConversation } from "@/lib/conversations";
 import { bookingMethodOf, bookingTierOf, calendarBucketOf, dayKeyOf, type NewClientWithCredit, type TrackerInputRow, type TrackerItem } from "@/lib/funnelTracker";
 
 export type SetterCallLog = Pick<
@@ -23,8 +24,7 @@ export type SetterCallLog = Pick<
   reached_solution_awareness?: boolean | null;
 };
 
-/** Talk time that makes a call a conversation. */
-export const CONVERSATION_MIN_TALK_SECONDS = 120;
+export { CONVERSATION_MIN_TALK_SECONDS } from "@/lib/conversations";
 
 export interface SetterStats {
   daysWorked: number;
@@ -123,7 +123,7 @@ export function buildSetterDailyStats(args: BuildSetterArgs): Map<string, Setter
     s.dials += 1;
     if (l.contact_id) s.leads.add(l.contact_id);
     s.talkSeconds += Number(l.dialpad_talk_time_seconds) || 0;
-    if ((Number(l.dialpad_talk_time_seconds) || 0) >= CONVERSATION_MIN_TALK_SECONDS) s.convos += 1;
+    if (isConversation(l)) s.convos += 1;
     s.firstDial = s.firstDial == null ? t : Math.min(s.firstDial, t);
     s.lastDial = s.lastDial == null ? t : Math.max(s.lastDial, t);
     const spanKey = `${dayKeyOf(l.created_at)}|${l.user_id}`;

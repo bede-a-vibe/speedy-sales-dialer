@@ -1,7 +1,6 @@
 import type { ReportMetrics } from "@/lib/reportMetrics";
 import { StatCard } from "@/components/StatCard";
 import { formatDurationSeconds } from "@/lib/duration";
-import { CONVERSATION_TAGGING_LAUNCH_LABEL } from "@/data/constants";
 
 interface Props {
   metrics: ReportMetrics;
@@ -15,16 +14,9 @@ export function ConversionRateStrip({ metrics }: Props) {
   const setter = metrics.appointmentPerformance.setter;
   const dialPickup = metrics.dialer.pickUpRate;
   const conversations = metrics.dialer.conversations;
-  const scoped = metrics.dialer.conversationMetricsScoped;
-  const conversationBooking = metrics.dialer.conversationToBookingRate; // number | null
-  // Pickup → Conversation: scope the same way as conversations themselves.
-  // If we have zero conversations AND the rate has been forced to null, render "—".
-  const pickupConversationValue: number | null =
-    conversationBooking === null
-      ? null
-      : pct(conversations, metrics.dialer.pickUpsSinceLaunch);
-  const sinceSubtext = scoped ? `Since ${CONVERSATION_TAGGING_LAUNCH_LABEL}` : undefined;
-  const noDataSubtext = `No data before ${CONVERSATION_TAGGING_LAUNCH_LABEL}`;
+  const conversationBooking = metrics.dialer.conversationToBookingRate;
+  // A conversation is a call with 2 minutes or more of talk time.
+  const pickupConversationValue = pct(conversations, metrics.dialer.pickUps);
   const pickupBooking = metrics.bookingsMade.pickUpsToBookingRate;
   // The glossary definition: showed over every RESOLVED slot (showed + no-show + cancelled + rescheduled).
   // Dividing by appointmentsScheduled counted upcoming and cancelled bookings as if they had been missed.
@@ -44,14 +36,14 @@ export function ConversionRateStrip({ metrics }: Props) {
         <StatCard
           compact
           label="Pickup → Conversation"
-          value={pickupConversationValue === null ? "—" : `${pickupConversationValue}%`}
-          subtext={pickupConversationValue === null ? noDataSubtext : sinceSubtext}
+          value={`${pickupConversationValue}%`}
+          subtext="conversations (2 min+) ÷ pick ups"
         />
         <StatCard
           compact
           label="Conversation → Booking"
-          value={conversationBooking === null ? "—" : `${conversationBooking}%`}
-          subtext={conversationBooking === null ? noDataSubtext : sinceSubtext}
+          value={`${conversationBooking}%`}
+          subtext="bookings ÷ conversations"
         />
         <StatCard compact label="Pickup → Booking" value={`${pickupBooking}%`} />
         <StatCard compact label="Show-Up Rate" value={`${bookingShowed}%`} subtext="first meetings: showed ÷ resolved slots" />

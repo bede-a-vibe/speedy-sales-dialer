@@ -5,15 +5,7 @@ import {
   type ReportBookingItem,
   type ReportCallLog,
 } from "./reportMetrics";
-import {
-  computeFunnel,
-  computeStageExitBreakdowns,
-  computeTopCoachingCue,
-  EXIT_STAGE_LABELS,
-  type CoachingCue,
-  type ExitStageKey,
-  type FunnelMetrics,
-} from "./funnelMetrics";
+import { computeFunnel, type FunnelMetrics } from "./funnelMetrics";
 
 type FullCallLog = Tables<"call_logs">;
 
@@ -30,16 +22,6 @@ export interface HourBookingRow {
   conversionPct: number; // bookings/dials
 }
 
-export interface RepLeakLeaderRow {
-  repUserId: string;
-  worstStage: ExitStageKey | null;
-  worstStageLabel: string;
-  worstStageDropPct: number; // % of prev stage lost
-  topExitReasonLabel: string | null;
-  topExitReasonCount: number;
-  totalDials: number;
-}
-
 export interface RepCoachingScorecard {
   repUserId: string;
   totalDials: number;
@@ -49,7 +31,6 @@ export interface RepCoachingScorecard {
   immediateHangUpRate: number;
   funnel: FunnelMetrics;
   worstFunnelStage: { key: string; label: string; dropPct: number } | null;
-  topExitReason: CoachingCue | null;
   bestPickupHours: HourPickupRow[];
   bestBookingHours: HourBookingRow[];
   insightLines: string[];
@@ -236,7 +217,6 @@ export function computeRepCoachingScorecard(
 ): RepCoachingScorecard {
   const repLogs = callLogs.filter((l) => l.user_id === repUserId);
   const funnel = computeFunnel(repLogs);
-  const topExitReason = computeTopCoachingCue(repLogs);
 
   const totalPickUps = repLogs.filter((l) => ANSWERED_OUTCOMES.has(l.outcome)).length;
   const totalBookings = bookedItems.filter((b) => b.created_by === repUserId).length;
@@ -259,7 +239,6 @@ export function computeRepCoachingScorecard(
     worstFunnelStage: worstStage
       ? { key: worstStage.key, label: worstStage.label, dropPct: worstStage.dropFromPrev }
       : null,
-    topExitReason,
     bestPickupHours: bestPickupHours(repLogs),
     bestBookingHours: bestBookingHours(repLogs, bookedItems, repUserId),
     insightLines: generateInsights(repLogs, bookedItems, repUserId, funnel),
@@ -275,88 +254,4 @@ export function computeAllRepScorecards(
     .map((id) => computeRepCoachingScorecard(id, callLogs, bookedItems))
     .filter((s) => s.totalDials > 0)
     .sort((a, b) => b.totalDials - a.totalDials);
-}
-
-export function computeRepLeakLeaderboard(
-  repIds: string[],
-  callLogs: FullCallLog[],
-): RepLeakLeaderRow[] {
-  return repIds
-    .map((repId) => {
-      const repLogs = callLogs.filter((l) => l.user_id === repId);
-      if (repLogs.length === 0) {
-        return null;
-      }
-      const funnel = computeFunnel(repLogs);
-      const worst = funnel.stages
-        .slice(1)
-        .filter((s) => s.dropFromPrev > 0)
-        .sort((a, b) => b.dropFromPrev - a.dropFromPrev)[0];
-
-      // Map funnel stage to ExitStageKey
-      const stageToExit: Record<string, ExitStageKey> = {
-        problem_awareness: "connection",
-        solution_awareness: "problem",
-        commitment: "solution",
-        booked: "commitment",
-      };
-      const exitStage: ExitStageKey | null = worst ? stageToExit[worst.key] ?? null : null;
-
-      let topReasonLabel: string | null = null;
-      let topReasonCount = 0;
-      if (exitStage) {
-        const breakdowns = computeStageExitBreakdowns(repLogs);
-        const stageBd = breakdowns.find((b) => b.stage === exitStage);
-        const top = stageBd?.reasons.find((r) => r.count > 0);
-        if (top) {
-          topReasonLabel = top.label;
-          topReasonCount = top.count;
-        }
-      }
-
-      return {
-        repUserId: repId,
-        worstStage: exitStage,
-        worstStageLabel: exitStage ? EXIT_STAGE_LABELS[exitStage] : "—",
-        worstStageDropPct: worst?.dropFromPrev ?? 0,
-        topExitReasonLabel: topReasonLabel,
-        topExitReasonCount: topReasonCount,
-        totalDials: repLogs.length,
-      } satisfies RepLeakLeaderRow;
-    })
-    .filter((r): r is RepLeakLeaderRow => r !== null)
-    .sort((a, b) => b.worstStageDropPct - a.worstStageDropPct);
-}
-
-/**
- * For Rep Comparison: compact summary of best pickup hour, worst stage label,
- * and top exit reason for a single rep.
- */
-export interface RepComparisonExtras {
-  bestPickupHourLabel: string | null;
-  bestPickupHourRate: number;
-  worstStageLabel: string | null;
-  worstStageDropPct: number;
-  topExitReasonLabel: string | null;
-}
-
-export function computeRepComparisonExtras(
-  repUserId: string,
-  callLogs: FullCallLog[],
-): RepComparisonExtras {
-  const repLogs = callLogs.filter((l) => l.user_id === repUserId);
-  const top = bestPickupHours(repLogs, 5, 1)[0] ?? null;
-  const funnel = computeFunnel(repLogs);
-  const worst = funnel.stages
-    .slice(1)
-    .filter((s) => s.dropFromPrev > 0)
-    .sort((a, b) => b.dropFromPrev - a.dropFromPrev)[0];
-  const cue = computeTopCoachingCue(repLogs);
-  return {
-    bestPickupHourLabel: top ? HOUR_LABELS(top.hour) : null,
-    bestPickupHourRate: top?.pickUpRate ?? 0,
-    worstStageLabel: worst?.label ?? null,
-    worstStageDropPct: worst?.dropFromPrev ?? 0,
-    topExitReasonLabel: cue?.topReasonLabel ?? null,
-  };
 }

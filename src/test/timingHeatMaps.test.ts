@@ -196,7 +196,7 @@ describe("Hourly Breakdown (findings 9 and 10)", () => {
     expect(todayLocalDateKey(new Date(2026, 10, 17, 7, 24))).toBe("2026-11-17");
   });
 
-  it("Connections is the Connection stage, not a copy of Pick Ups", () => {
+  it("Conversations is calls with 2 min+ talk time, not a copy of Pick Ups", () => {
     const log = (o: Record<string, unknown>) => ({
       id: Math.random().toString(),
       contact_id: "c",
@@ -211,7 +211,7 @@ describe("Hourly Breakdown (findings 9 and 10)", () => {
       ...o,
     }) as never;
     const rows = getHourlyMetrics(
-      [log({ outcome: "gatekeeper" }), log({ outcome: "booked", reached_connection: true }), log({})],
+      [log({ outcome: "gatekeeper", reached_connection: true, dialpad_talk_time_seconds: 90 }), log({ outcome: "booked", dialpad_talk_time_seconds: 400 }), log({})],
       [],
       "2026-11-17",
     );

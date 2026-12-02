@@ -61,20 +61,17 @@ export function rampForTenure(startIso: string | null | undefined, now = new Dat
 }
 
 export type DiagKey =
-  | "dials_per_hour" | "pickup_rate" | "pickup_to_conversation" | "conv_to_problem"
-  | "problem_to_solution" | "solution_to_commitment" | "commitment_to_booking"
+  | "dials_per_hour" | "pickup_rate" | "pickup_to_conversation"
   | "bookings_per_pickup" | "showed_to_qualified";
 
-export interface DiagBand { key: DiagKey; label: string; target: number; below: number; above?: number; unit: "%" | "/hr"; note: string }
+/** target and below are null when no band has been set: the row shows the number and never alerts. */
+export interface DiagBand { key: DiagKey; label: string; target: number | null; below: number | null; above?: number; unit: "%" | "/hr"; note: string }
 
 export const DIAGNOSTICS: DiagBand[] = [
   { key: "dials_per_hour", label: "Dials per productive hour", target: 50, below: 35, above: 70, unit: "/hr", note: "Over 70 = list-burning" },
   { key: "pickup_rate", label: "Pickup rate", target: 30, below: 25, unit: "%", note: "Measured" },
-  { key: "pickup_to_conversation", label: "Pickup → conversation", target: 68, below: 60, unit: "%", note: "Measured" },
-  { key: "conv_to_problem", label: "Conversation → problem awareness", target: 36, below: 30, unit: "%", note: "Biggest leak" },
-  { key: "problem_to_solution", label: "Problem → solution awareness", target: 50, below: 40, unit: "%", note: "Measured" },
-  { key: "solution_to_commitment", label: "Solution → commitment", target: 80, below: 65, unit: "%", note: "Measured per call" },
-  { key: "commitment_to_booking", label: "Commitment → booking", target: 71, below: 60, unit: "%", note: "Measured" },
+  // No band yet: the old 68% target was set when a conversation meant 15 seconds of talk time.
+  { key: "pickup_to_conversation", label: "Pickup → conversation (2 min+)", target: null, below: null, unit: "%", note: "2 minutes or more of talk time. No target set yet" },
   { key: "bookings_per_pickup", label: "Bookings per pickup", target: 6, below: 4, unit: "%", note: "Measured" },
   { key: "showed_to_qualified", label: "Showed → qualified", target: 85, below: 80, unit: "%", note: "Measured from booked calls" },
 ];
@@ -84,7 +81,7 @@ export function bandStatus(key: DiagKey, value: number | null): BandStatus {
   const b = DIAGNOSTICS.find((d) => d.key === key);
   if (!b || value == null || !Number.isFinite(value)) return "none";
   if (b.above != null && value > b.above) return "high";
-  if (value < b.below) return "low";
+  if (b.below != null && value < b.below) return "low";
   return "ok";
 }
 

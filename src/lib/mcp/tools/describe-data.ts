@@ -41,11 +41,8 @@ const DATA_DICTIONARY = {
         outcome: "call_outcome enum (below).",
         created_at: "UTC timestamp of the call.",
         dialpad_talk_time_seconds: "Talk time from Dialpad — the ONLY trusted source for call duration.",
-        reached_connection: "Funnel stage 1: connected with a human (>15s).",
-        reached_problem_awareness: "Funnel stage 2: prospect acknowledged a problem.",
-        reached_solution_awareness: "Funnel stage 3: prospect engaged with the solution.",
-        reached_commitment: "Funnel stage 4: prospect gave a commitment.",
-        "exit_reason_*": "Why the call stalled at that stage (free-text reason codes).",
+        "reached_*": "Retired 2 Dec 2026. Stage ticks reps used to set in the dialer; no longer captured, so do not use for anything after that date.",
+        "exit_reason_*": "Retired 2 Dec 2026, except exit_reason_connection = 'hung_up_immediately' (hung up at the opener), which reps still tag.",
         follow_up_date: "If set, a follow-up was scheduled on this call.",
         notes: "Rep's call notes.",
       },
@@ -71,13 +68,13 @@ const DATA_DICTIONARY = {
   kpi_definitions: {
     dials: "Count of call_logs in the window. Every logged call counts, including no_answer and wrong_number.",
     conversations:
-      "Call logs where reached_connection = true (a real human conversation, >15s). This is the app's definition of a 'connect'.",
+      "Call logs with dialpad_talk_time_seconds >= 120 (2 minutes or more of talk time). This is the app's one definition of a conversation.",
     connect_rate_pct: "conversations / dials × 100.",
     bookings: "Call logs with outcome = 'booked'.",
     booking_rate_pct: "bookings / conversations × 100 (bookings per conversation, NOT per dial).",
     talk_minutes: "Sum of dialpad_talk_time_seconds / 60, rounded.",
     funnel:
-      "Stage counts use the reached_* boolean flags: connection → problem_awareness → solution_awareness → commitment → booked. Booked is only counted in the funnel when reached_connection is also true.",
+      "Two counts: conversations_2min_plus (talk time >= 120s) and booked (outcome = 'booked'). The older stage flags are retired.",
     attribution:
       "Setters are credited for bookings they made; closers for appointments they sat. Appointment/revenue reporting splits these — check which one a report wants before quoting a number.",
   },

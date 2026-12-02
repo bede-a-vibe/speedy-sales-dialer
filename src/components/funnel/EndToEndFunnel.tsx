@@ -1,13 +1,10 @@
 import { useMemo, useState } from "react";
 import type { ReportMetrics } from "@/lib/reportMetrics";
-import type { FunnelMetrics } from "@/lib/funnelMetrics";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { CONVERSATION_TAGGING_LAUNCH_LABEL } from "@/data/constants";
 
 interface Props {
   metrics: ReportMetrics;
-  funnel: FunnelMetrics;
   /** New clients from the revenue records (useNewClients), already filtered to the picked source. When set, Closed shows these. */
   wins?: { count: number } | null;
 }
@@ -31,7 +28,7 @@ interface Stage {
   ownRate?: { pct: number; label: string } | null;
 }
 
-export function EndToEndFunnel({ metrics, funnel, wins }: Props) {
+export function EndToEndFunnel({ metrics, wins }: Props) {
   const [mode, setMode] = useState<ViewMode>("of_top");
 
   const stages = useMemo<Stage[]>(() => {
@@ -39,15 +36,8 @@ export function EndToEndFunnel({ metrics, funnel, wins }: Props) {
     const avgAttempts = metrics.dialer.uniqueLeadsDialed > 0
       ? (metrics.dialer.dials / metrics.dialer.uniqueLeadsDialed).toFixed(1)
       : "0";
-    // Every booking went through every earlier stage, so floor each stage at
-    // the bookings count (stage tagging lags behind logged outcomes).
-    const bookingsMade = metrics.bookingsMade.totalBookingsMade;
-    const fc = (k: string) => funnel.stages.find((s) => s.key === k)?.count ?? 0;
-    const commitmentCount = Math.max(fc("commitment"), bookingsMade);
-    const solutionCount = Math.max(fc("solution_awareness"), commitmentCount);
-    const problemCount = Math.max(fc("problem_awareness"), solutionCount);
-    const conversationsCount = Math.max(metrics.dialer.conversations, problemCount);
-    const pickUpsCount = Math.max(metrics.dialer.pickUps, conversationsCount);
+    const pickUpsCount = metrics.dialer.pickUps;
+    const conversationsCount = metrics.dialer.conversations;
 
     return [
       {
@@ -61,32 +51,12 @@ export function EndToEndFunnel({ metrics, funnel, wins }: Props) {
         key: "conversations",
         label: "Conversations",
         count: conversationsCount,
-        sub: "reached connection",
-      },
-      {
-        key: "problem",
-        label: "Problem Awareness",
-        count: problemCount,
-      },
-      {
-        key: "solution",
-        label: "Solution Awareness",
-        count: solutionCount,
-      },
-      {
-        // The call-stage commitment (floored at bookings). Not the meeting
-        // outcome "verbal commitment", which is a closing-side result.
-        key: "commitment",
-        label: "Call Commitment",
-        count: commitmentCount,
+        sub: "2 min+ talk time",
       },
       {
         key: "bookings",
         label: "Bookings Made",
         count: metrics.bookingsMade.totalBookingsMade,
-        sub: funnel.bookedWithoutFunnelTags > 0
-          ? `+${funnel.bookedWithoutFunnelTags} booked without funnel tags`
-          : undefined,
       },
       {
         key: "showed",
@@ -106,7 +76,7 @@ export function EndToEndFunnel({ metrics, funnel, wins }: Props) {
         ownRate: null,
       },
     ];
-  }, [metrics, funnel, wins]);
+  }, [metrics, wins]);
 
   const top = stages[0]?.count || 1;
   const maxBar = Math.max(...stages.map((s) => s.count), 1);
@@ -122,11 +92,6 @@ export function EndToEndFunnel({ metrics, funnel, wins }: Props) {
           <p className="mt-1 text-[10px] text-muted-foreground">
             Showed and Closed count meetings held in the range, not this range's bookings, so they carry their own rate instead of a step %.
           </p>
-          {funnel.scoped && (
-            <p className="mt-1 text-[10px] text-muted-foreground">
-              Connection-stage tracking started {CONVERSATION_TAGGING_LAUNCH_LABEL} — Conversation, Problem, Solution & Commitment counts only include calls from that date forward.
-            </p>
-          )}
         </div>
         <div className="flex rounded-md border border-border bg-card p-0.5">
           <Button
