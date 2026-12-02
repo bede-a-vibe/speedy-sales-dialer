@@ -48,18 +48,31 @@ export function setsFlowThrough(hoursPerDay: number, booksPerHour: number | null
   return booksPerHour == null ? null : Math.round(hoursPerDay * booksPerHour * 10) / 10;
 }
 
-// Day 91+ figures. Everything under the first two rows flows from them.
-const SS_HOURS = 5.6;
-const SS_BOOKS_PER_HOUR = 0.63;
+/**
+ * Dials a day is not a target of its own either: productive hours a day ×
+ * dials per productive hour.
+ */
+export function dialsFlowThrough(hoursPerDay: number): number {
+  return Math.round(hoursPerDay * DIALS_PER_PRODUCTIVE_HOUR);
+}
+
+// Day 91+ figures. Every other row flows from these three.
+export const SS_HOURS = 5.6;
+export const SS_BOOKS_PER_HOUR = 0.63;
+export const DIALS_PER_PRODUCTIVE_HOUR = 49;
 const SS_SHOW_RATE = 0.4;
 const ssRow = (metric: string, daily: number, digits: number) => {
   const r = (n: number) => Math.round(n * 10 ** digits) / 10 ** digits;
-  return { metric, daily: r(daily), weekly: Math.round(daily * WORKING_DAYS_PER_WEEK * 10) / 10, monthly: Math.round(daily * PRODUCTIVE_DAYS_PER_MONTH * 10) / 10 };
+  // Whole-number rows (dials) stay whole across the week and month; the rest keep one decimal.
+  const p = (n: number) => (digits === 0 ? Math.round(n) : Math.round(n * 10) / 10);
+  return { metric, daily: r(daily), weekly: p(r(daily) * WORKING_DAYS_PER_WEEK), monthly: p(r(daily) * PRODUCTIVE_DAYS_PER_MONTH) };
 };
 const SS_SETS = SS_HOURS * SS_BOOKS_PER_HOUR;
 
 export const STEADY_STATE = [
   ssRow("Productive dialling hours", SS_HOURS, 1),
+  { metric: "Dials per productive hour", daily: DIALS_PER_PRODUCTIVE_HOUR, weekly: DIALS_PER_PRODUCTIVE_HOUR, monthly: DIALS_PER_PRODUCTIVE_HOUR },
+  ssRow("Dials", SS_HOURS * DIALS_PER_PRODUCTIVE_HOUR, 0),
   { metric: "Bookings per productive hour", daily: SS_BOOKS_PER_HOUR, weekly: SS_BOOKS_PER_HOUR, monthly: SS_BOOKS_PER_HOUR },
   ssRow("Meetings set", SS_SETS, 1),
   ssRow("Meetings showed", SS_SETS * SS_SHOW_RATE, 1),
@@ -80,14 +93,15 @@ export interface RampBand {
   closeRate: number | null;
 }
 
-// setsPerDay is filled in below from hours × bookings per hour, so it always flows through.
+// setsPerDay and dialsPerDay are filled in below from hours × bookings per hour and hours × dials
+// per hour, so they always flow through.
 export const RAMP: RampBand[] = ([
-  { label: "Day 1", fromDay: 1, toDay: 1, hoursPerDay: 3, booksPerHour: null, setsPerDay: null, showRate: null, minToPass: null, dialsPerDay: 200, pickupRate: 30, closeRate: 25 },
-  { label: "Days 1–30", fromDay: 2, toDay: 30, hoursPerDay: 5.6, booksPerHour: 0.23, setsPerDay: null, showRate: 20, minToPass: 0.18, dialsPerDay: 375, pickupRate: 30, closeRate: 25 },
-  { label: "Days 31–60", fromDay: 31, toDay: 60, hoursPerDay: 5.6, booksPerHour: 0.33, setsPerDay: null, showRate: 28, minToPass: 0.25, dialsPerDay: 375, pickupRate: 30, closeRate: 25 },
-  { label: "Days 61–90", fromDay: 61, toDay: 90, hoursPerDay: 5.6, booksPerHour: 0.5, setsPerDay: null, showRate: 35, minToPass: 0.39, dialsPerDay: 375, pickupRate: 30, closeRate: 25 },
-  { label: "Day 91+", fromDay: 91, toDay: Infinity, hoursPerDay: 5.6, booksPerHour: 0.63, setsPerDay: null, showRate: 40, minToPass: 0.46, dialsPerDay: 375, pickupRate: 30, closeRate: 25 },
-] as RampBand[]).map((b) => ({ ...b, setsPerDay: setsFlowThrough(b.hoursPerDay, b.booksPerHour) }));
+  { label: "Day 1", fromDay: 1, toDay: 1, hoursPerDay: 3, booksPerHour: null, setsPerDay: null, showRate: null, minToPass: null, dialsPerDay: null, pickupRate: 30, closeRate: 25 },
+  { label: "Days 1–30", fromDay: 2, toDay: 30, hoursPerDay: 5.6, booksPerHour: 0.23, setsPerDay: null, showRate: 20, minToPass: 0.18, dialsPerDay: null, pickupRate: 30, closeRate: 25 },
+  { label: "Days 31–60", fromDay: 31, toDay: 60, hoursPerDay: 5.6, booksPerHour: 0.33, setsPerDay: null, showRate: 28, minToPass: 0.25, dialsPerDay: null, pickupRate: 30, closeRate: 25 },
+  { label: "Days 61–90", fromDay: 61, toDay: 90, hoursPerDay: 5.6, booksPerHour: 0.5, setsPerDay: null, showRate: 35, minToPass: 0.39, dialsPerDay: null, pickupRate: 30, closeRate: 25 },
+  { label: "Day 91+", fromDay: 91, toDay: Infinity, hoursPerDay: 5.6, booksPerHour: 0.63, setsPerDay: null, showRate: 40, minToPass: 0.46, dialsPerDay: null, pickupRate: 30, closeRate: 25 },
+] as RampBand[]).map((b) => ({ ...b, setsPerDay: setsFlowThrough(b.hoursPerDay, b.booksPerHour), dialsPerDay: dialsFlowThrough(b.hoursPerDay) }));
 
 export function rampForTenure(startIso: string | null | undefined, now = new Date(), bands: RampBand[] = RAMP): { band: RampBand; day: number } {
   const day = startIso ? Math.max(1, Math.floor((now.getTime() - new Date(startIso).getTime()) / 86_400_000) + 1) : 91;
@@ -102,7 +116,7 @@ export type DiagKey =
 export interface DiagBand { key: DiagKey; label: string; target: number | null; below: number | null; above?: number; unit: "%" | "/hr"; note: string }
 
 export const DIAGNOSTICS: DiagBand[] = [
-  { key: "dials_per_hour", label: "Dials per productive hour", target: 49, below: 34, above: 69, unit: "/hr", note: "Over 69 = list-burning" },
+  { key: "dials_per_hour", label: "Dials per productive hour", target: DIALS_PER_PRODUCTIVE_HOUR, below: 34, above: 69, unit: "/hr", note: "Over 69 = list-burning" },
   { key: "pickup_rate", label: "Pickup rate", target: 30, below: 25, unit: "%", note: "Not a coaching number. Low only if calls are cut off before they ring out" },
   // Bede's own rate over 180 days. No alert threshold given, so the row shows the target and never alerts.
   { key: "pickup_to_conversation", label: "Pickup → conversation (2 min+)", target: 24, below: null, unit: "%", note: "2 minutes or more of talk time" },

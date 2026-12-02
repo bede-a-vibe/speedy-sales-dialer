@@ -3,6 +3,8 @@
  * All count targets are DAILY; weekly = ×5, monthly = ×18.6 (PRODUCTIVE_DAYS_PER_MONTH).
  * Rates are percentages. Stored in kpi_settings under key "team_targets".
  */
+import { SS_BOOKS_PER_HOUR, SS_HOURS, dialsFlowThrough, setsFlowThrough } from "@/lib/kpiStandards";
+
 export type TargetKey =
   | "dialsPerDay" | "hoursPerDay" | "pickupRate" | "convRate"
   | "bookingsPerDay" | "bookingsPerPickup" | "qualifiedRate" | "showRate"
@@ -18,12 +20,13 @@ export interface TeamTargetsConfig {
 }
 
 export const TARGET_FIELDS: { key: TargetKey; label: string; unit: "" | "%"; kind: "count" | "rate" }[] = [
+  // Flows through from productive hours a day × dials per productive hour.
   { key: "dialsPerDay", label: "Dials / day", unit: "", kind: "count" },
   { key: "hoursPerDay", label: "Productive hrs / day", unit: "", kind: "count" },
   { key: "pickupRate", label: "Pick-up rate", unit: "%", kind: "rate" },
   // A conversation is a call with 2 minutes or more of talk time (lib/conversations).
   { key: "convRate", label: "Pick-up → conversation (2 min+)", unit: "%", kind: "rate" },
-  // Flows through from productive hours a day × bookings per productive hour (5.6 × 0.63).
+  // Flows through from productive hours a day × bookings per productive hour.
   { key: "bookingsPerDay", label: "Meetings set / day", unit: "", kind: "count" },
   { key: "bookingsPerPickup", label: "Bookings per pick-up", unit: "%", kind: "rate" },
   { key: "qualifiedRate", label: "Qualified bookings", unit: "%", kind: "rate" },
@@ -36,7 +39,7 @@ const EMPTY = Object.fromEntries(TARGET_FIELDS.map((f) => [f.key, null])) as Tar
 
 export const DEFAULT_CONFIG: TeamTargetsConfig = {
   roles: {
-    setter: { dialsPerDay: 375, hoursPerDay: 5.6, pickupRate: 30, convRate: 24, bookingsPerDay: 3.5, bookingsPerPickup: 7, qualifiedRate: 85, showRate: 40, qualifiedShowRate: 50, closeRate: 25 },
+    setter: { dialsPerDay: dialsFlowThrough(SS_HOURS), hoursPerDay: SS_HOURS, pickupRate: 30, convRate: 24, bookingsPerDay: setsFlowThrough(SS_HOURS, SS_BOOKS_PER_HOUR), bookingsPerPickup: 7, qualifiedRate: 85, showRate: 40, qualifiedShowRate: 50, closeRate: 25 },
     closer: { showRate: 40, qualifiedShowRate: 50, closeRate: 25, qualifiedRate: 85 },
   },
   userRole: {},
