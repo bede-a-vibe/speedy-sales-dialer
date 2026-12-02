@@ -250,7 +250,7 @@ export function SetterTracker({ dateFrom, dateTo, callLogs, bookings, reschedule
       daily: buildSetterDailyStats({ days, setterIds: new Set([st.id]), callLogs, items, inputs, productiveHours, newClients }),
     }));
   }, [selected, setters, months, callLogs, bookings, rescheduleSlots, inputs, productiveHours, newClients]);
-  const setterRows = (days: string[], level: Level, combined: SetterStats) => {
+  const setterRows = (days: string[], level: Level, combined: SetterStats, pinned = false) => {
     if (perSetter.length === 0) return null;
     // Nothing happened (no dials, sets, meetings or sales): no per-setter rows.
     const active = (x: SetterStats) => x.dials > 0 || x.sets > 0 || x.onCal > 0 || x.sold > 0;
@@ -264,7 +264,7 @@ export function SetterTracker({ dateFrom, dateTo, callLogs, bookings, reschedule
           <td className={cn("sticky left-0 z-10 border-b border-r border-border bg-card px-2 py-0.5 whitespace-nowrap text-[11px] text-muted-foreground", level === "day" ? "pl-6" : "pl-7")}>
             {st.name}
           </td>
-          {cells(stats, level, true)}
+          {cells(stats, level, true, pinned)}
         </tr>
       ));
   };
@@ -298,7 +298,9 @@ export function SetterTracker({ dateFrom, dateTo, callLogs, bookings, reschedule
     return out;
   }, []);
 
-  // The period total stays pinned under the header; its height moves as labels wrap, so it is measured.
+  // The period total and its setter lines sit in their own table body, pinned under the header as
+  // one block; the header's height moves as labels wrap, so it is measured. Pinned cells need a
+  // solid background so the rows scrolling underneath do not show through.
   const [headRef, headHeight] = useElementHeight<HTMLTableSectionElement>();
   const cells = (s: SetterStats, level: Level, sub = false, pinned = false) =>
     COLS.map((c) => {
@@ -307,10 +309,9 @@ export function SetterTracker({ dateFrom, dateTo, callLogs, bookings, reschedule
       return (
         <td
           key={c.key}
-          style={pinned ? { top: headHeight } : undefined}
           className={cn(
             "border-b border-border px-1.5 py-1 text-center font-mono tabular-nums whitespace-nowrap",
-            pinned && "sticky z-[15] bg-solid-primary-20",
+            pinned && (sub ? "bg-card" : "bg-solid-primary-20"),
             sectionStart.has(c.key) && "border-l",
             level !== "day" && !sub && "font-semibold",
             sub && "py-0.5 text-[11px]",
@@ -388,10 +389,10 @@ export function SetterTracker({ dateFrom, dateTo, callLogs, bookings, reschedule
               ))}
             </tr>
           </thead>
-          <tbody>
-            {months.length > 0 ? (
+          {months.length > 0 ? (
+            <tbody data-period-block className="sticky z-[15]" style={{ top: headHeight }}>
               <tr className={cn(selected === ALL && "cursor-pointer")} onClick={selected === ALL ? () => setOpen({ [RANGE_KEY]: !rangeOpen }) : undefined}>
-                <td style={{ top: headHeight }} className={cn(stickyDay, "z-[16] bg-solid-primary-25 px-1 font-semibold")}>
+                <td className={cn(stickyDay, "bg-solid-primary-25 px-1 font-semibold")}>
                   {selected === ALL ? (
                     <button type="button" aria-expanded={rangeOpen} className="flex items-center gap-1 rounded-sm px-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                       <ChevronRight className={cn("h-3.5 w-3.5 shrink-0 transition-transform", rangeOpen && "rotate-90")} aria-hidden="true" />
@@ -403,8 +404,10 @@ export function SetterTracker({ dateFrom, dateTo, callLogs, bookings, reschedule
                 </td>
                 {cells(total(months.flatMap((m) => m.days)), "range", false, true)}
               </tr>
-            ) : null}
-            {months.length > 0 && rangeOpen ? setterRows(months.flatMap((m) => m.days), "range", total(months.flatMap((m) => m.days))) : null}
+              {rangeOpen ? setterRows(months.flatMap((m) => m.days), "range", total(months.flatMap((m) => m.days)), true) : null}
+            </tbody>
+          ) : null}
+          <tbody>
             {months.map((m) => {
               const mOpen = monthOpen(m.month);
               return (
