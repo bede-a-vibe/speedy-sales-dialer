@@ -1,37 +1,20 @@
-import { useMemo } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { useTodayCallCount } from "@/hooks/useCallLogs";
 import { useAnimatedCounter } from "@/hooks/useAnimatedCounter";
-import { usePerformanceTargets } from "@/hooks/usePerformanceTargets";
-import { deriveAllTargets } from "@/lib/performanceTargets";
+import { useMyTargets } from "@/hooks/useMyTargets";
 import { ChevronUp } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ConfettiBurst, useConfettiTrigger } from "@/components/dashboard/ConfettiBurst";
 
-const DEFAULT_DAILY_TARGET = 50;
 const RADIUS = 58;
 const STROKE = 8;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
-
-function useIndividualDialTarget(userId?: string): number {
-  const { data: targets = [] } = usePerformanceTargets();
-  return useMemo(() => {
-    if (!userId) return DEFAULT_DAILY_TARGET;
-    const derived = deriveAllTargets(targets);
-    const dialTarget = derived.individualDaily.find(
-      (t) => t.user_id === userId && t.metric_key === "dials"
-    );
-    return dialTarget?.target_value && dialTarget.target_value > 0
-      ? Math.round(dialTarget.target_value)
-      : DEFAULT_DAILY_TARGET;
-  }, [targets, userId]);
-}
 
 /** `embedded`: drawn inside the Today card, so it brings no card of its own. */
 export function DailyProgressRing({ embedded = false }: { embedded?: boolean } = {}) {
   const { user } = useAuth();
   const { data: todaysCalls = 0 } = useTodayCallCount(user?.id);
-  const dailyTarget = useIndividualDialTarget(user?.id);
+  const { dialTarget: dailyTarget } = useMyTargets(user?.id);
   const animatedCalls = useAnimatedCounter(todaysCalls);
 
   const pct = Math.min(todaysCalls / dailyTarget, 1);

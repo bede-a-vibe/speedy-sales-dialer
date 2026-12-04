@@ -1,5 +1,5 @@
 import { TargetMetricCard } from "@/components/targets/TargetMetricCard";
-import type { TargetProgressItem } from "@/lib/performanceTargets";
+import type { TargetProgressItem } from "@/lib/myGoals";
 
 interface TargetSectionProps {
   title: string;

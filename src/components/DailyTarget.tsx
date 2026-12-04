@@ -1,12 +1,8 @@
-import { useMemo } from "react";
 import { useTodayCallCount } from "@/hooks/useCallLogs";
 import { useAuth } from "@/hooks/useAuth";
-import { usePerformanceTargets } from "@/hooks/usePerformanceTargets";
-import { deriveAllTargets } from "@/lib/performanceTargets";
+import { useMyTargets } from "@/hooks/useMyTargets";
 import { Target } from "lucide-react";
 import { cn } from "@/lib/utils";
-
-const DEFAULT_DAILY_TARGET = 50;
 
 interface DailyTargetProps {
   /** Slim single-line progress bar for in-session strips. */
@@ -17,17 +13,7 @@ interface DailyTargetProps {
 export function DailyTarget({ compact = false, className }: DailyTargetProps = {}) {
   const { user } = useAuth();
   const { data: todaysCalls = 0 } = useTodayCallCount(user?.id);
-  const { data: targets = [] } = usePerformanceTargets();
-  const dailyTarget = useMemo(() => {
-    if (!user?.id) return DEFAULT_DAILY_TARGET;
-    const derived = deriveAllTargets(targets);
-    const dialTarget = derived.individualDaily.find(
-      (t) => t.user_id === user.id && t.metric_key === "dials"
-    );
-    return dialTarget?.target_value && dialTarget.target_value > 0
-      ? Math.round(dialTarget.target_value)
-      : DEFAULT_DAILY_TARGET;
-  }, [targets, user?.id]);
+  const { dialTarget: dailyTarget } = useMyTargets(user?.id);
 
   const pct = Math.min(Math.round((todaysCalls / dailyTarget) * 100), 100);
   const isComplete = todaysCalls >= dailyTarget;

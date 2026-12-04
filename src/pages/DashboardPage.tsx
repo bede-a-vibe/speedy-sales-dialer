@@ -1,4 +1,3 @@
-import { useMemo } from "react";
 import { BarChart3 } from "lucide-react";
 import { AppLayout } from "@/components/AppLayout";
 import { DashboardTargetsOverview } from "@/components/targets/DashboardTargetsOverview";
@@ -20,26 +19,18 @@ import { MilestonePopup } from "@/components/dashboard/MilestonePopup";
 import { EodReportCard } from "@/components/dashboard/EodReportCard";
 import { useTodayCallCount } from "@/hooks/useCallLogs";
 import { useAchievementData } from "@/hooks/useAchievementData";
-import { usePerformanceTargets } from "@/hooks/usePerformanceTargets";
-import { deriveAllTargets } from "@/lib/performanceTargets";
+import { useMyTargets } from "@/hooks/useMyTargets";
 import { useAuth } from "@/hooks/useAuth";
 
 export default function DashboardPage() {
   const { user } = useAuth();
   const { data: todaysCalls = 0 } = useTodayCallCount(user?.id);
-  const { data: targets = [] } = usePerformanceTargets();
   // Fetched ONCE here and shared by both achievement panels — each used to run
   // its own full-history aggregation over every call log.
   const achievementData = useAchievementData(user?.id);
 
-  const dailyTarget = useMemo(() => {
-    if (!user?.id) return 50;
-    const derived = deriveAllTargets(targets);
-    const dt = derived.individualDaily.find(
-      (t) => t.user_id === user.id && t.metric_key === "dials"
-    );
-    return dt?.target_value && dt.target_value > 0 ? Math.round(dt.target_value) : 50;
-  }, [targets, user?.id]);
+  // One daily dial target for the greeting, ring, popup and badges: Team KPIs.
+  const { dialTarget: dailyTarget } = useMyTargets(user?.id);
 
   return (
     <AppLayout title="Dashboard">
@@ -94,7 +85,7 @@ export default function DashboardPage() {
           <DashboardFold id="my-numbers" title="My numbers" summary="Your setting and closing, day by day">
             <MyNumbers embedded />
           </DashboardFold>
-          <DashboardFold id="my-goals" title="My goals" summary="Today's setter and closer targets">
+          <DashboardFold id="my-goals" title="My goals" summary="Today and this week against your targets">
             <DashboardTargetsOverview />
           </DashboardFold>
           <DashboardFold id="my-sales" title="My sales" summary="Closes you've booked, all time">

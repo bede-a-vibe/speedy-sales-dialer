@@ -128,15 +128,21 @@ export interface BandTargets {
  * the same funnel. At 100% shares (day 91+) this is exactly their Team KPIs
  * targets.
  */
-export function bandTargets(full: Targets, band: RampBand): BandTargets {
+/** The rep's full targets scaled to a tenure band and run down the same funnel. */
+export function bandFunnel(full: Targets, band: RampBand): Targets {
   const share = (v: number | null, pct: number | null) => (v == null || pct == null ? null : (v * pct) / 100);
-  const t = buildFromHours({
+  return buildFromHours({
     ...full,
     hoursPerDay: share(full.hoursPerDay, band.hoursShare),
     bookingsPerPickup: share(full.bookingsPerPickup, band.bookingShare),
     showRate: share(full.showRate, band.showShare),
     qualifiedShowRate: share(full.qualifiedShowRate, band.showShare),
   });
+}
+
+export function bandTargets(full: Targets, band: RampBand): BandTargets {
+  const share = (v: number | null, pct: number | null) => (v == null || pct == null ? null : (v * pct) / 100);
+  const t = bandFunnel(full, band);
   const built = t.hoursPerDay != null;
   return {
     hours: round(t.hoursPerDay, 1),
@@ -149,4 +155,20 @@ export function bandTargets(full: Targets, band: RampBand): BandTargets {
     showed: built ? t.showedPerDay : null,
     closed: built ? t.closesPerDay : null,
   };
+}
+
+/** Dials a day at the standard hours and pace, for when nothing usable is set. */
+export const STANDARD_DIALS_PER_DAY = Math.round(SS_HOURS * DIALS_PER_PRODUCTIVE_HOUR);
+
+/**
+ * The one daily dial target a rep sees (Dashboard ring, greeting, badges, the
+ * dialer's target bar): their own Team KPIs number. A person with no usable
+ * number of their own (a closer with no hours, a mistyped override) gets the
+ * setter role's, so the ring never shows zero.
+ */
+export function dailyDialTarget(cfg: TeamTargetsConfig, userId: string | null | undefined, band?: RampBand): number {
+  const usable = (n: number | null | undefined) => (n != null && Number.isFinite(n) && n >= 1 ? Math.round(n) : null);
+  const at = (t: Targets) => usable(band ? bandFunnel(t, band).dialsPerDay : t.dialsPerDay);
+  const own = userId ? at(targetsFor(cfg, userId).t) : null;
+  return own ?? at(targetsFor({ ...cfg, userRole: {}, users: {} }, "").t) ?? STANDARD_DIALS_PER_DAY;
 }
