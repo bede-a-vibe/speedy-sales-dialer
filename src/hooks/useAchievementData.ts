@@ -1,10 +1,8 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { usePerformanceTargets } from "@/hooks/usePerformanceTargets";
-import { deriveAllTargets } from "@/lib/performanceTargets";
+import { useMyTargets } from "@/hooks/useMyTargets";
 
-const DEFAULT_DAILY_TARGET = 50;
 
 function startOfWeek(d: Date): Date {
   const day = d.getDay();
@@ -73,7 +71,7 @@ export interface AchievementData {
 const ANSWERED_OUTCOMES = new Set(["booked", "not_interested", "follow_up"]);
 
 export function useAchievementData(userId?: string) {
-  const { data: targets = [] } = usePerformanceTargets();
+  const { dialTarget: dailyTarget } = useMyTargets(userId);
 
   // Fetch user's call logs (all time, batched)
   const { data: callLogs = [] } = useQuery({
@@ -120,15 +118,6 @@ export function useAchievementData(userId?: string) {
     enabled: !!userId,
     staleTime: 60_000,
   });
-
-  const dailyTarget = useMemo(() => {
-    if (!userId) return DEFAULT_DAILY_TARGET;
-    const derived = deriveAllTargets(targets);
-    const dt = derived.individualDaily.find(
-      (t) => t.user_id === userId && t.metric_key === "dials"
-    );
-    return dt?.target_value && dt.target_value > 0 ? Math.round(dt.target_value) : DEFAULT_DAILY_TARGET;
-  }, [targets, userId]);
 
   return useMemo<AchievementData>(() => {
     const now = new Date();

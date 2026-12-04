@@ -1,7 +1,7 @@
 import { cn } from "@/lib/utils";
 import { CheckCircle } from "lucide-react";
 import { ConfettiBurst, useConfettiTrigger } from "@/components/dashboard/ConfettiBurst";
-import type { TargetProgressItem } from "@/lib/performanceTargets";
+import type { TargetProgressItem } from "@/lib/myGoals";
 
 interface TargetMetricCardProps {
   item: TargetProgressItem;

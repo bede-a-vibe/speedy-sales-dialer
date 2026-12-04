@@ -1,6 +1,5 @@
 import { useMemo } from "react";
 import { ReportSection } from "@/components/reports/ReportSection";
-import { TargetComparisonPanel } from "@/components/reports/TargetComparisonPanel";
 import { ForecastingTab } from "@/components/analytics/ForecastingTab";
 import { KpiPeriodTargets } from "@/components/targets/KpiPeriodTargets";
 import { KpiScorecard } from "@/components/targets/KpiScorecard";
@@ -21,7 +20,7 @@ interface Props {
  * Insights → Targets: progress vs targets, forecasting, and target config —
  * everything target-shaped on exactly one tab.
  */
-export function InsightsTargets({ dateFrom, dateTo, metrics, teamMetrics, activeRepId, selectedRepLabel, bookings }: Props) {
+export function InsightsTargets({ dateFrom, dateTo, metrics, activeRepId, bookings }: Props) {
   const rangeDays = useMemo(() => {
     const a = new Date(dateFrom).getTime();
     const b = new Date(dateTo).getTime();
@@ -42,15 +41,6 @@ export function InsightsTargets({ dateFrom, dateTo, metrics, teamMetrics, active
       <RampTargetsEditor />
       <KpiPeriodTargets userId={activeRepId} />
       <KpiScorecard userId={activeRepId} />
-      <TargetComparisonPanel
-        activeRepId={activeRepId}
-        selectedRepLabel={selectedRepLabel}
-        dateFrom={dateFrom}
-        dateTo={dateTo}
-        metrics={metrics}
-        teamMetrics={teamMetrics}
-      />
-
       <ReportSection
         title="Forecasting"
         description="Forward projection from current pace + open pipeline."
